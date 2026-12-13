@@ -1,0 +1,94 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Custom subtle scrollbars for studio panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f8fafc;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Hide scrollbar inside simulated phone viewport while keeping scroll active */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Dynamic font classes for simulated IG phone viewport */
+.ig-font-sf {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+.ig-font-inter {
+  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.ig-font-jakarta {
+  font-family: var(--font-jakarta), sans-serif;
+}
+.ig-font-poppins {
+  font-family: var(--font-poppins), sans-serif;
+}
+.ig-font-roboto {
+  font-family: var(--font-roboto), sans-serif;
+}
+.ig-font-montserrat {
+  font-family: var(--font-montserrat), sans-serif;
+}
+.ig-font-outfit {
+  font-family: var(--font-outfit), sans-serif;
+}
+.ig-font-dmsans {
+  font-family: var(--font-dmsans), sans-serif;
+}
+.ig-font-space {
+  font-family: var(--font-space), sans-serif;
+}
+.ig-font-playfair {
+  font-family: var(--font-playfair), serif;
+}
+
+/* Official Google Sign-In Material Button style */
+.gsi-material-button {
+  user-select: none;
+  appearance: none;
+  background-color: #ffffff;
+  background-image: none;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-sizing: border-box;
+  color: #0f172a;
+  cursor: pointer;
+  font-family: var(--font-jakarta), sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  height: 36px;
+  padding: 0 14px;
+  position: relative;
+  text-align: center;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.gsi-material-button:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #94a3b8;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+.gsi-material-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
