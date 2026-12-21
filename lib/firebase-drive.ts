@@ -25,6 +25,7 @@ export const DRIVE_ASSET_CATEGORIES: DriveAssetCategory[] = [
   'Feeds',
   'Reels',
   'Tagged',
+  'Posts',
 ];
 const LEGACY_ASSETS_FOLDER_NAME = 'WebP Assets';
 
@@ -42,6 +43,8 @@ export function mapCropTargetToDriveCategory(
       return 'Reels';
     case 'tagged':
       return 'Tagged';
+    case 'post':
+      return 'Posts';
   }
 }
 

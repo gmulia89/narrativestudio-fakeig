@@ -13,6 +13,7 @@ import {
   UserSquare2,
   Code2,
   HardDrive,
+  SquareStack,
 } from 'lucide-react';
 import type {
   ContentSubTab,
@@ -24,6 +25,7 @@ import type {
   PostAspectRatio,
   PreviewTab,
   SaveSubTab,
+  StudioMode,
   WorkspaceState,
 } from '@/types/profile';
 import {
@@ -35,7 +37,9 @@ import {
   getDefaultProfileState,
   LEGACY_STORAGE_KEYS,
   MAX_MEDIA_ITEMS,
+  MAX_POST_SLIDES,
   normalizeProfileObject,
+  parseImportedJsonToProfiles,
   PLAIN_COLORS,
   WORKSPACE_STORAGE_KEY,
 } from '@/lib/defaults';
@@ -61,7 +65,9 @@ import {
 } from '@/lib/render-export';
 import GoogleSignInButton from '@/components/GoogleSignInButton';
 import WorkspaceToolbar from '@/components/WorkspaceToolbar';
+import ProfileBankModal from '@/components/ProfileBankModal';
 import PhonePreview, { type PreviewEditSection } from '@/components/PhonePreview';
+import PostPreview, { type PostPreviewEditSection } from '@/components/PostPreview';
 import CropperModal, { type CropOutput } from '@/components/CropperModal';
 import RenderResultModal from '@/components/RenderResultModal';
 import EmbedPreviewModal from '@/components/EmbedPreviewModal';
@@ -73,6 +79,8 @@ import DriveAssetPickerModal, {
 } from '@/components/DriveAssetPickerModal';
 import ProfileBioEditor from '@/components/editors/ProfileBioEditor';
 import HighlightsEditor from '@/components/editors/HighlightsEditor';
+import PostIdentityEditor from '@/components/editors/PostIdentityEditor';
+import PostContentEditor from '@/components/editors/PostContentEditor';
 import PhoneAppearanceEditor from '@/components/editors/PhoneAppearanceEditor';
 import FeedsEditor from '@/components/editors/FeedsEditor';
 import ReelsEditor from '@/components/editors/ReelsEditor';
@@ -94,7 +102,7 @@ const EDITOR_CATEGORIES: {
 
 type PendingConfirm =
   | { type: 'reset' }
-  | { type: 'delete_profile' }
+  | { type: 'delete_profile'; profileId: string }
   | { type: 'overwrite_drive'; fileName: string; fileId: string }
   | { type: 'delete_drive_backup'; file: DriveBackupFile }
   | { type: 'delete_drive_asset'; asset: DriveAssetItem }
@@ -106,6 +114,11 @@ export default function NarrativeStudioApp() {
     return { activeProfileId: def.id, profiles: [def] };
   });
   const [hydrated, setHydrated] = useState(false);
+
+  // Studio mode switcher (Fake Profile vs Fake Post) + shared Profile Bank modal
+  const [studioMode, setStudioMode] = useState<StudioMode>('profile');
+  const [profileBankOpen, setProfileBankOpen] = useState(false);
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
 
   // Navigation states (4 categories + segmented sub-tabs + mobile bottom bar)
   const [activeCategory, setActiveCategory] = useState<EditorCategory>('profil');
@@ -142,6 +155,7 @@ export default function NarrativeStudioApp() {
 
   // Render export state
   const captureAreaRef = useRef<HTMLDivElement | null>(null);
+  const postCaptureAreaRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollContentRef = useRef<HTMLDivElement | null>(null);
   const [isRendering, setIsRendering] = useState<ExportImageFormat | null>(null);
@@ -318,18 +332,56 @@ export default function NarrativeStudioApp() {
     [updateActiveProfile]
   );
 
-  // Multi-profile actions
-  const handleCreateNewProfile = () => {
+  const handleEditPostFromPreview = useCallback((section: PostPreviewEditSection) => {
+    setMobileView('edit');
+    if (section === 'statusbar') {
+      setActiveCategory('tampilan');
+    } else if (section === 'post_header') {
+      setActiveCategory('profil');
+    } else {
+      setActiveCategory('konten');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // Multi-profile actions (Shared Profile Bank)
+  const handleSelectProfile = (id: string) => {
+    setWorkspace((prev) => ({ ...prev, activeProfileId: id }));
+    setActiveSlideIndex(0);
+  };
+
+  const handleCreateNewProfile = (username?: string, displayName?: string) => {
     const blank = getBlankProfileState(workspace.profiles.length + 1);
+    if (username) {
+      blank.profile.username = username.replace(/^@+/, '');
+    }
+    if (displayName) {
+      blank.profile.displayName = displayName;
+    }
     setWorkspace((prev) => ({
       activeProfileId: blank.id,
       profiles: [...prev.profiles, blank],
     }));
+    setActiveSlideIndex(0);
     setActiveCategory('profil');
   };
 
-  const handleDuplicateProfile = () => {
-    const cloned: IGProfileState = JSON.parse(JSON.stringify(activeProfile));
+  const handleUpdateProfileIdentityById = (
+    id: string,
+    patch: { username?: string; displayName?: string }
+  ) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.id === id ? { ...p, profile: { ...p.profile, ...patch } } : p
+      ),
+    }));
+  };
+
+  const handleDuplicateProfileById = (id: string) => {
+    const target = workspace.profiles.find((p) => p.id === id);
+    if (!target) return;
+    const cloned: IGProfileState = JSON.parse(JSON.stringify(target));
     cloned.id = `profile_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     cloned.profile.username = `${cloned.profile.username || 'user'}_copy`;
     cloned.profile.displayName = `${cloned.profile.displayName || 'Profil'} (Copy)`;
@@ -337,19 +389,24 @@ export default function NarrativeStudioApp() {
       activeProfileId: cloned.id,
       profiles: [...prev.profiles, cloned],
     }));
+    setActiveSlideIndex(0);
   };
 
-  const executeDeleteActiveProfile = () => {
+  const executeDeleteProfileById = (profileId: string) => {
     if (workspace.profiles.length <= 1) return;
     setWorkspace((prev) => {
-      const idx = prev.profiles.findIndex((p) => p.id === prev.activeProfileId);
-      const nextProfiles = prev.profiles.filter((p) => p.id !== prev.activeProfileId);
-      const nextActive = nextProfiles[Math.max(0, idx - 1)] || nextProfiles[0];
+      const idx = prev.profiles.findIndex((p) => p.id === profileId);
+      const nextProfiles = prev.profiles.filter((p) => p.id !== profileId);
+      const nextActiveId =
+        prev.activeProfileId === profileId
+          ? (nextProfiles[Math.max(0, idx - 1)] || nextProfiles[0]).id
+          : prev.activeProfileId;
       return {
-        activeProfileId: nextActive.id,
+        activeProfileId: nextActiveId,
         profiles: nextProfiles,
       };
     });
+    setActiveSlideIndex(0);
   };
 
   const executeResetDefault = () => {
@@ -358,6 +415,7 @@ export default function NarrativeStudioApp() {
     } catch {}
     const def = getDefaultProfileState();
     setWorkspace({ activeProfileId: def.id, profiles: [def] });
+    setActiveSlideIndex(0);
     setActiveCategory('profil');
   };
 
@@ -459,8 +517,41 @@ export default function NarrativeStudioApp() {
             tagged: nextTagged,
           };
         }
+        if (targetType === 'post') {
+          const nextRatio = aspectRatio || prev.post.aspectRatio || '4:5';
+          const currentPhotos = prev.post.photos || [];
+          let nextPhotos = currentPhotos;
+          if (targetIndex < currentPhotos.length) {
+            nextPhotos = currentPhotos.map((item, idx) =>
+              idx === targetIndex
+                ? { ...item, img: dataUrl, aspectRatio: nextRatio, driveFileId }
+                : item
+            );
+          } else if (currentPhotos.length < MAX_POST_SLIDES) {
+            nextPhotos = [
+              ...currentPhotos,
+              {
+                id: `post_slide_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                img: dataUrl,
+                aspectRatio: nextRatio,
+                driveFileId,
+              },
+            ];
+          }
+          return {
+            ...prev,
+            post: {
+              ...prev.post,
+              aspectRatio: aspectRatio ? nextRatio : prev.post.aspectRatio,
+              photos: nextPhotos,
+            },
+          };
+        }
         return prev;
       });
+      if (targetType === 'post') {
+        setActiveSlideIndex(Math.min(targetIndex, MAX_POST_SLIDES - 1));
+      }
     },
     [updateActiveProfile]
   );
@@ -505,6 +596,9 @@ export default function NarrativeStudioApp() {
         activeProfile.taggedGridRatio ||
         '4:5'
       );
+    }
+    if (cropRequest.targetType === 'post') {
+      return activeProfile.post.aspectRatio || '4:5';
     }
     return '1:1';
   };
@@ -553,7 +647,9 @@ export default function NarrativeStudioApp() {
       targetIndex,
       output.dataUrl,
       uploadedDriveFileId,
-      targetType === 'feed' || targetType === 'tagged' ? output.aspectRatio : undefined
+      targetType === 'feed' || targetType === 'tagged' || targetType === 'post'
+        ? output.aspectRatio
+        : undefined
     );
 
     setCropRequest(null);
@@ -608,6 +704,37 @@ export default function NarrativeStudioApp() {
 
   // Export PNG / JPG
   const handleExportImage = async (format: ExportImageFormat) => {
+    if (studioMode === 'post') {
+      const postCaptureArea = postCaptureAreaRef.current;
+      if (!postCaptureArea) return;
+
+      setIsRendering(format);
+      try {
+        const rendered = await renderPhoneViewportImage({
+          captureArea: postCaptureArea,
+          theme: activeProfile.profileTheme,
+          username: activeProfile.profile.username,
+          format,
+          filePrefix: 'ig_post',
+          fixedHeight: 'auto',
+        });
+
+        setRenderResult(rendered);
+
+        const link = document.createElement('a');
+        link.download = rendered.fileName;
+        link.href = rendered.dataUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } catch (err) {
+        console.error('Render post gagal:', err);
+      } finally {
+        setIsRendering(null);
+      }
+      return;
+    }
+
     const captureArea = captureAreaRef.current;
     const scrollContainer = scrollContainerRef.current;
     const scrollContent = scrollContentRef.current;
@@ -622,6 +749,8 @@ export default function NarrativeStudioApp() {
         theme: activeProfile.profileTheme,
         username: activeProfile.profile.username,
         format,
+        filePrefix: 'ig_profile',
+        fixedHeight: 790,
       });
 
       setRenderResult(rendered);
@@ -689,7 +818,7 @@ export default function NarrativeStudioApp() {
     });
   };
 
-  // Full Drive asset hydration across Avatar, Highlights, Feeds, Reels, Tagged
+  // Full Drive asset hydration across Avatar, Highlights, Feeds, Reels, Tagged & Posts
   const applyImportedJson = async (
     jsonText: string,
     fileName: string,
@@ -697,19 +826,10 @@ export default function NarrativeStudioApp() {
     driveTokenForHydration?: string | null
   ) => {
     try {
-      const parsed = JSON.parse(jsonText) as
-        | { profiles?: Record<string, unknown>[] }
-        | Record<string, unknown>[]
-        | Record<string, unknown>;
+      const parsed: unknown = JSON.parse(jsonText);
+      const normalizedList = parseImportedJsonToProfiles(parsed);
 
-      let incomingRaw: Record<string, unknown>[] = [];
-      if (Array.isArray(parsed)) {
-        incomingRaw = parsed;
-      } else if (parsed && Array.isArray((parsed as { profiles?: unknown[] }).profiles)) {
-        incomingRaw = (parsed as { profiles: Record<string, unknown>[] }).profiles;
-      } else if (parsed && typeof parsed === 'object' && 'profile' in parsed) {
-        incomingRaw = [parsed as Record<string, unknown>];
-      } else {
+      if (!normalizedList) {
         setDriveStatusMessage({
           text: 'Format file JSON tidak dikenali sebagai data Narrative Studio — Fake IG.',
           isError: true,
@@ -717,19 +837,13 @@ export default function NarrativeStudioApp() {
         return;
       }
 
-      if (incomingRaw.length === 0) {
+      if (normalizedList.length === 0) {
         setDriveStatusMessage({
           text: 'File JSON tersebut tidak berisi data profil.',
           isError: true,
         });
         return;
       }
-
-      const normalizedList = incomingRaw.map((item) => {
-        const norm = normalizeProfileObject(item);
-        norm.id = `profile_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-        return norm;
-      });
 
       if (driveTokenForHydration) {
         for (const prof of normalizedList) {
@@ -788,6 +902,17 @@ export default function NarrativeStudioApp() {
               } catch {}
             }
           }
+
+          for (const sl of prof.post.photos) {
+            if (sl.driveFileId && !sl.img.startsWith('data:image/webp')) {
+              try {
+                sl.img = await fetchDriveAssetAsDataUrl(
+                  driveTokenForHydration,
+                  sl.driveFileId
+                );
+              } catch {}
+            }
+          }
         }
       }
 
@@ -804,6 +929,7 @@ export default function NarrativeStudioApp() {
           profiles: [...prev.profiles, ...normalizedList],
         };
       });
+      setActiveSlideIndex(0);
 
       setDriveStatusMessage({
         text: `Berhasil memuat "${fileName}" (${normalizedList.length} profil).`,
@@ -973,6 +1099,21 @@ export default function NarrativeStudioApp() {
         }
       }
 
+      for (let i = 0; i < nextProfile.post.photos.length; i++) {
+        const sl = nextProfile.post.photos[i];
+        if (!sl.driveFileId && sl.img) {
+          const blob = await ensureWebpBlob(sl.img);
+          const up = await uploadWebpAssetToDrive(
+            token,
+            blob,
+            `${handle}_post_${i + 1}.webp`,
+            'Posts'
+          );
+          sl.driveFileId = up.fileId;
+          uploadedCount++;
+        }
+      }
+
       updateActiveProfile(() => nextProfile);
       await refreshDriveFiles(token);
       setAssetPickerRefresh((n) => n + 1);
@@ -1020,7 +1161,7 @@ export default function NarrativeStudioApp() {
       if (pendingConfirm.type === 'reset') {
         executeResetDefault();
       } else if (pendingConfirm.type === 'delete_profile') {
-        executeDeleteActiveProfile();
+        executeDeleteProfileById(pendingConfirm.profileId);
       } else if (pendingConfirm.type === 'overwrite_drive') {
         await executeSaveBackupToDrive(pendingConfirm.fileName, pendingConfirm.fileId);
       } else if (pendingConfirm.type === 'delete_drive_backup') {
@@ -1070,12 +1211,15 @@ export default function NarrativeStudioApp() {
       };
     }
     if (pendingConfirm.type === 'delete_profile') {
+      const targetProf = workspace.profiles.find(
+        (p) => p.id === pendingConfirm.profileId
+      );
       return {
         open: true,
-        title: 'Hapus Profil Aktif?',
+        title: 'Hapus Profil dari Bank Profil?',
         description: `Profil @${
-          activeProfile.profile.username || 'ini'
-        } akan dihapus dari lembar kerja saat ini.`,
+          targetProf?.profile.username || 'ini'
+        } beserta data postingannya akan dihapus dari lembar kerja saat ini.`,
         confirmLabel: 'Hapus Profil',
         destructive: true,
       };
@@ -1108,9 +1252,9 @@ export default function NarrativeStudioApp() {
   })();
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      {/* EMPTY TOP MENU: ONLY APP TITLE + SIGN IN WITH GOOGLE */}
-      <header className="relative lg:sticky lg:top-0 z-30 bg-white border-b border-slate-200">
+    <div className="min-h-screen flex flex-col bg-[#F2F2F7] text-[#1C1C1E]">
+      {/* TOP MENU: FROSTED CUPERTINO BAR */}
+      <header className="relative lg:sticky lg:top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-black/[0.08]">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-2">
           <a
             href="#"
@@ -1119,10 +1263,57 @@ export default function NarrativeStudioApp() {
               handleSelectCategory('profil');
               setMobileView('edit');
             }}
-            className="font-[family-name:var(--font-jakarta)] text-sm sm:text-lg font-bold tracking-tight text-slate-900 truncate min-w-0"
+            className="font-[family-name:var(--font-jakarta)] text-xs sm:text-base lg:text-lg font-bold tracking-tight text-[#1C1C1E] truncate min-w-0"
           >
-            Narrative Studio — Fake IG
+            <span className="sm:hidden">Narrative IG</span>
+            <span className="hidden sm:inline">Narrative Studio — Fake IG</span>
           </a>
+
+          {/* Mode Switcher: Cupertino Segmented Control */}
+          <div
+            className="flex items-center bg-[#767680]/[0.12] p-[3px] rounded-[11px] shrink-0"
+            role="tablist"
+            aria-label="Pilih Mode Generator"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={studioMode === 'profile'}
+              onClick={() => setStudioMode('profile')}
+              className={`min-h-[32px] px-2.5 sm:px-3.5 py-1 rounded-[8px] text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                studioMode === 'profile'
+                  ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-[#636366] hover:text-[#1C1C1E]'
+              }`}
+            >
+              <UserIcon
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  studioMode === 'profile' ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                }`}
+              />
+              <span className="sm:hidden">Profile</span>
+              <span className="hidden sm:inline">Fake Profile</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={studioMode === 'post'}
+              onClick={() => setStudioMode('post')}
+              className={`min-h-[32px] px-2.5 sm:px-3.5 py-1 rounded-[8px] text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                studioMode === 'post'
+                  ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-[#636366] hover:text-[#1C1C1E]'
+              }`}
+            >
+              <SquareStack
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  studioMode === 'post' ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                }`}
+              />
+              <span className="sm:hidden">Post</span>
+              <span className="hidden sm:inline">Fake Post</span>
+            </button>
+          </div>
 
           <GoogleSignInButton
             user={googleUser}
@@ -1134,19 +1325,20 @@ export default function NarrativeStudioApp() {
         </div>
       </header>
 
-      {/* WORKSPACE TOOLBAR (Profile Switcher + Desktop Controls) */}
+      {/* WORKSPACE TOOLBAR (Shared Profile Bank Trigger + Desktop Controls) */}
       <WorkspaceToolbar
         profiles={workspace.profiles}
-        activeProfileId={activeProfile.id}
+        activeProfile={activeProfile}
         profileTheme={activeProfile.profileTheme}
         isRendering={isRendering}
         saveStatusText={saveStatusText}
-        onSelectProfile={(id) =>
-          setWorkspace((prev) => ({ ...prev, activeProfileId: id }))
-        }
-        onCreateNewProfile={handleCreateNewProfile}
-        onDuplicateProfile={handleDuplicateProfile}
-        onRequestDeleteProfile={() => setPendingConfirm({ type: 'delete_profile' })}
+        onOpenProfileBank={() => setProfileBankOpen(true)}
+        onCreateNewProfile={() => handleCreateNewProfile()}
+        onOpenSaveTab={() => {
+          handleSelectCategory('simpan');
+          setSaveSubTab('drive');
+          setMobileView('edit');
+        }}
         onChangeTheme={(theme) =>
           updateActiveProfile((p) => ({ ...p, profileTheme: theme }))
         }
@@ -1156,15 +1348,15 @@ export default function NarrativeStudioApp() {
 
       {/* MAIN WORKSPACE */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT PANEL: 4-CATEGORY EDITOR */}
+        {/* LEFT PANEL: CUPERTINO GROUPED EDITOR CARD */}
         <section
-          className={`lg:col-span-7 bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col ${
+          className={`lg:col-span-7 bg-white rounded-[24px] border border-black/[0.06] shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col ${
             mobileView === 'edit' ? 'block' : 'hidden lg:flex'
           }`}
         >
           {/* 4 Main Category Tabs */}
           <div
-            className="grid grid-cols-4 border-b border-slate-200 bg-slate-50/80"
+            className="grid grid-cols-4 border-b border-black/[0.06] bg-[#F2F2F7]/55"
             role="tablist"
             aria-label="Kategori Editor"
           >
@@ -1180,13 +1372,13 @@ export default function NarrativeStudioApp() {
                   onClick={() => handleSelectCategory(cat.id)}
                   className={`min-h-[48px] px-2 sm:px-3 py-2.5 text-xs font-semibold transition-colors flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 border-b-2 ${
                     isActive
-                      ? 'bg-white text-slate-900 border-blue-600'
-                      : 'text-slate-500 border-transparent hover:text-slate-800 hover:bg-white/60'
+                      ? 'bg-white text-[#1C1C1E] border-[#007AFF]'
+                      : 'text-[#8E8E93] border-transparent hover:text-[#1C1C1E] hover:bg-white/60'
                   }`}
                 >
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
-                      isActive ? 'text-blue-600' : 'text-slate-400'
+                      isActive ? 'text-[#007AFF]' : 'text-[#8E8E93]'
                     }`}
                   />
                   <span className="sm:hidden text-[11px] leading-tight">
@@ -1208,8 +1400,8 @@ export default function NarrativeStudioApp() {
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
               >
-                {/* CATEGORY 1: PROFIL & HIGHLIGHTS */}
-                {activeCategory === 'profil' && (
+                {/* CATEGORY 1: PROFIL (Fake Profile vs Fake Post) */}
+                {activeCategory === 'profil' && studioMode === 'profile' && (
                   <div className="space-y-6">
                     <ProfileBioEditor
                       profileState={activeProfile}
@@ -1301,48 +1493,136 @@ export default function NarrativeStudioApp() {
                   </div>
                 )}
 
-                {/* CATEGORY 2: KONTEN (FEEDS | REELS | TAGGED) */}
-                {activeCategory === 'konten' && (
+                {activeCategory === 'profil' && studioMode === 'post' && (
+                  <PostIdentityEditor
+                    profileState={activeProfile}
+                    isGoogleConnected={isGoogleConnected}
+                    onUpdateProfile={(patch) =>
+                      updateActiveProfile((p) => ({
+                        ...p,
+                        profile: { ...p.profile, ...patch },
+                      }))
+                    }
+                    onUpdatePost={(patch) =>
+                      updateActiveProfile((p) => ({
+                        ...p,
+                        post: { ...p.post, ...patch },
+                      }))
+                    }
+                    onTriggerAvatarUpload={() => triggerCropUpload('avatar', 0)}
+                    onOpenAvatarDrivePicker={() => openDriveAssetPicker('avatar', 0)}
+                    onResetAvatar={() =>
+                      updateActiveProfile((p) => ({
+                        ...p,
+                        profile: {
+                          ...p.profile,
+                          avatar: createSolidPlaceholderDataUrl(240, 240, '#CBD5E1'),
+                          avatarDriveFileId: undefined,
+                        },
+                      }))
+                    }
+                  />
+                )}
+
+                {/* CATEGORY 2: KONTEN (Fake Profile: Feeds/Reels/Tagged | Fake Post: Slides & Caption) */}
+                {activeCategory === 'konten' && studioMode === 'post' && (
+                  <PostContentEditor
+                    profileState={activeProfile}
+                    activeSlideIndex={activeSlideIndex}
+                    isGoogleConnected={isGoogleConnected}
+                    onSelectSlide={(idx) => setActiveSlideIndex(idx)}
+                    onUpdatePost={(patch) =>
+                      updateActiveProfile((p) => ({
+                        ...p,
+                        post: { ...p.post, ...patch },
+                      }))
+                    }
+                    onChangeAspectRatio={(ratio) =>
+                      updateActiveProfile((p) => ({
+                        ...p,
+                        post: { ...p.post, aspectRatio: ratio },
+                      }))
+                    }
+                    onMoveSlideOrder={(idx, delta) => {
+                      const target = idx + delta;
+                      const len = activeProfile.post.photos.length;
+                      if (target < 0 || target >= len) return;
+                      updateActiveProfile((p) => {
+                        const photos = [...p.post.photos];
+                        const temp = photos[idx];
+                        photos[idx] = photos[target];
+                        photos[target] = temp;
+                        return { ...p, post: { ...p.post, photos } };
+                      });
+                      if (activeSlideIndex === idx) {
+                        setActiveSlideIndex(target);
+                      } else if (activeSlideIndex === target) {
+                        setActiveSlideIndex(idx);
+                      }
+                    }}
+                    onRemoveSlide={(idx) => {
+                      const nextLen = Math.max(0, activeProfile.post.photos.length - 1);
+                      updateActiveProfile((p) => ({
+                        ...p,
+                        post: {
+                          ...p.post,
+                          photos: p.post.photos.filter((_, i) => i !== idx),
+                        },
+                      }));
+                      setActiveSlideIndex((prev) =>
+                        nextLen === 0 ? 0 : Math.min(prev, nextLen - 1)
+                      );
+                    }}
+                    onTriggerAddSlideCrop={() =>
+                      triggerCropUpload('post', activeProfile.post.photos.length)
+                    }
+                    onOpenDrivePickerAddSlide={() =>
+                      openDriveAssetPicker('post', activeProfile.post.photos.length)
+                    }
+                  />
+                )}
+
+                {activeCategory === 'konten' && studioMode === 'profile' && (
                   <div className="space-y-5">
                     <div
-                      className="grid grid-cols-3 bg-slate-100 p-1 rounded-xl border border-slate-200"
+                      className="grid grid-cols-3 bg-[#767680]/[0.12] p-[3px] rounded-[11px]"
                       role="tablist"
                       aria-label="Jenis Konten"
                     >
                       <button
                         type="button"
                         onClick={() => handleSelectContentSubTab('feeds')}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                        className={`min-h-[36px] px-3 py-1.5 rounded-[8px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                           contentSubTab === 'feeds'
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                            : 'text-[#636366] hover:text-[#1C1C1E]'
                         }`}
                       >
-                        <Grid3X3 className="w-3.5 h-3.5" />
+                        <Grid3X3 className={`w-3.5 h-3.5 ${contentSubTab === 'feeds' ? 'text-[#007AFF]' : ''}`} />
                         <span>Feeds</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSelectContentSubTab('reels')}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                        className={`min-h-[36px] px-3 py-1.5 rounded-[8px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                           contentSubTab === 'reels'
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                            : 'text-[#636366] hover:text-[#1C1C1E]'
                         }`}
                       >
-                        <Film className="w-3.5 h-3.5" />
+                        <Film className={`w-3.5 h-3.5 ${contentSubTab === 'reels' ? 'text-[#007AFF]' : ''}`} />
                         <span>Reels</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSelectContentSubTab('tagged')}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                        className={`min-h-[36px] px-3 py-1.5 rounded-[8px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                           contentSubTab === 'tagged'
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                            : 'text-[#636366] hover:text-[#1C1C1E]'
                         }`}
                       >
-                        <UserSquare2 className="w-3.5 h-3.5" />
+                        <UserSquare2 className={`w-3.5 h-3.5 ${contentSubTab === 'tagged' ? 'text-[#007AFF]' : ''}`} />
                         <span>Tagged</span>
                       </button>
                     </div>
@@ -1396,7 +1676,11 @@ export default function NarrativeStudioApp() {
                           }))
                         }
                         onChangeGridRatio={(ratio) =>
-                          updateActiveProfile((p) => ({ ...p, feedGridRatio: ratio }))
+                          updateActiveProfile((p) => ({
+                            ...p,
+                            feedGridRatio: ratio,
+                            feeds: p.feeds.map((item) => ({ ...item, aspectRatio: ratio })),
+                          }))
                         }
                         onToggleGlobalViews={(showFeedViews) =>
                           updateActiveProfile((p) => ({ ...p, showFeedViews }))
@@ -1527,7 +1811,11 @@ export default function NarrativeStudioApp() {
                           })
                         }
                         onChangeGridRatio={(ratio) =>
-                          updateActiveProfile((p) => ({ ...p, taggedGridRatio: ratio }))
+                          updateActiveProfile((p) => ({
+                            ...p,
+                            taggedGridRatio: ratio,
+                            tagged: p.tagged.map((item) => ({ ...item, aspectRatio: ratio })),
+                          }))
                         }
                         onResetSingleTagged={(idx) =>
                           updateActiveProfile((p) => ({
@@ -1584,32 +1872,32 @@ export default function NarrativeStudioApp() {
                 {activeCategory === 'simpan' && (
                   <div className="space-y-5">
                     <div
-                      className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl border border-slate-200"
+                      className="grid grid-cols-2 bg-[#767680]/[0.12] p-[3px] rounded-[11px]"
                       role="tablist"
                       aria-label="Simpan dan Embed"
                     >
                       <button
                         type="button"
                         onClick={() => setSaveSubTab('drive')}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                        className={`min-h-[36px] px-3 py-1.5 rounded-[8px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                           saveSubTab === 'drive'
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                            : 'text-[#636366] hover:text-[#1C1C1E]'
                         }`}
                       >
-                        <HardDrive className="w-3.5 h-3.5" />
+                        <HardDrive className={`w-3.5 h-3.5 ${saveSubTab === 'drive' ? 'text-[#007AFF]' : ''}`} />
                         <span>Simpan &amp; Drive</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setSaveSubTab('embed')}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                        className={`min-h-[36px] px-3 py-1.5 rounded-[8px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                           saveSubTab === 'embed'
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                            : 'text-[#636366] hover:text-[#1C1C1E]'
                         }`}
                       >
-                        <Code2 className="w-3.5 h-3.5" />
+                        <Code2 className={`w-3.5 h-3.5 ${saveSubTab === 'embed' ? 'text-[#007AFF]' : ''}`} />
                         <span>Embed HTML</span>
                       </button>
                     </div>
@@ -1649,6 +1937,7 @@ export default function NarrativeStudioApp() {
 
                     {saveSubTab === 'embed' && (
                       <EmbedHtmlEditor
+                        studioMode={studioMode}
                         profileState={activeProfile}
                         onOpenPreview={(html) => setEmbedPreviewHtml(html)}
                       />
@@ -1668,16 +1957,32 @@ export default function NarrativeStudioApp() {
               : 'max-lg:fixed max-lg:w-[375px] max-lg:-left-[9999px] max-lg:top-0 max-lg:pointer-events-none'
           }`}
         >
-          <PhonePreview
-            profileState={activeProfile}
-            captureAreaRef={captureAreaRef}
-            scrollContainerRef={scrollContainerRef}
-            scrollContentRef={scrollContentRef}
-            onSwitchPreviewTab={(tab: PreviewTab) =>
-              updateActiveProfile((p) => ({ ...p, activePreviewTab: tab }))
-            }
-            onEditSection={handleEditFromPreview}
-          />
+          {studioMode === 'profile' ? (
+            <PhonePreview
+              profileState={activeProfile}
+              captureAreaRef={captureAreaRef}
+              scrollContainerRef={scrollContainerRef}
+              scrollContentRef={scrollContentRef}
+              onSwitchPreviewTab={(tab: PreviewTab) =>
+                updateActiveProfile((p) => ({ ...p, activePreviewTab: tab }))
+              }
+              onEditSection={handleEditFromPreview}
+            />
+          ) : (
+            <PostPreview
+              profileState={activeProfile}
+              activeSlideIndex={activeSlideIndex}
+              captureAreaRef={postCaptureAreaRef}
+              onChangeSlideIndex={(idx) => setActiveSlideIndex(idx)}
+              onUpdatePost={(patch) =>
+                updateActiveProfile((p) => ({
+                  ...p,
+                  post: { ...p.post, ...patch },
+                }))
+              }
+              onEditSection={handleEditPostFromPreview}
+            />
+          )}
         </aside>
       </main>
 
@@ -1757,6 +2062,33 @@ export default function NarrativeStudioApp() {
       <EmbedPreviewModal
         htmlCode={embedPreviewHtml}
         onClose={() => setEmbedPreviewHtml(null)}
+      />
+
+      {/* Shared Profile Bank Modal */}
+      <ProfileBankModal
+        open={profileBankOpen}
+        profiles={workspace.profiles}
+        activeProfileId={activeProfile.id}
+        isGoogleConnected={isGoogleConnected}
+        isDriveLoading={isDriveLoading}
+        saveStatusText={saveStatusText}
+        onClose={() => setProfileBankOpen(false)}
+        onSelectProfile={handleSelectProfile}
+        onCreateProfile={handleCreateNewProfile}
+        onUpdateProfileIdentity={handleUpdateProfileIdentityById}
+        onDuplicateProfile={handleDuplicateProfileById}
+        onRequestDeleteProfile={(profileId) =>
+          setPendingConfirm({ type: 'delete_profile', profileId })
+        }
+        onQuickExportJson={() =>
+          handleExportLocalJson('all', 'narrative_fake_ig_backup')
+        }
+        onImportJsonFile={(txt, fname) =>
+          void applyImportedJson(txt, fname, 'merge')
+        }
+        onQuickSaveToDrive={() =>
+          handleRequestSaveBackupToDrive('narrative_fake_ig_backup')
+        }
       />
 
       {/* Destructive Action Confirmation Modal */}

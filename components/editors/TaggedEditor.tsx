@@ -44,11 +44,11 @@ export default function TaggedEditor({
 
   return (
     <div className="space-y-5">
-      <div className="pb-4 border-b border-slate-100 space-y-3.5">
+      <div className="pb-4 border-b border-black/[0.06] space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-[#1C1C1E]">
             <span>Grid Tagged</span>
-            <span className="font-mono text-xs text-slate-500 tabular-nums">
+            <span className="font-mono text-xs text-[#8E8E93] tabular-nums">
               ({tagged.length}/{MAX_MEDIA_ITEMS})
             </span>
             <InfoTooltip text="Foto yang menandai akun ini. Mendukung pemotongan rasio 1:1 atau 4:5." />
@@ -59,7 +59,7 @@ export default function TaggedEditor({
               type="button"
               disabled={tagged.length >= MAX_MEDIA_ITEMS}
               onClick={onAddTagged}
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-50 rounded-full transition-colors whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Tambah Tagged</span>
@@ -67,9 +67,9 @@ export default function TaggedEditor({
             <button
               type="button"
               onClick={onSwitchToPreview}
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#3C3C43] bg-[#F2F2F7] hover:bg-[#E5E5EA] rounded-full transition-colors whitespace-nowrap"
             >
-              <Eye className="w-3.5 h-3.5" />
+              <Eye className="w-3.5 h-3.5 text-[#007AFF]" />
               <span className="hidden sm:inline">Preview</span>
             </button>
           </div>
@@ -82,10 +82,10 @@ export default function TaggedEditor({
                 key={num}
                 type="button"
                 onClick={() => onSetTaggedCount(num)}
-                className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors tabular-nums ${
+                className={`min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-full transition-colors tabular-nums ${
                   tagged.length === num
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    ? 'bg-[#007AFF] text-white'
+                    : 'bg-[#F2F2F7] text-[#3C3C43] hover:bg-[#E5E5EA]'
                 }`}
               >
                 {num}
@@ -93,14 +93,14 @@ export default function TaggedEditor({
             ))}
           </div>
 
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+          <div className="flex items-center bg-[#767680]/[0.12] p-[3px] rounded-[11px]">
             <button
               type="button"
               onClick={() => onChangeGridRatio('1:1')}
-              className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+              className={`min-h-[32px] px-2.5 py-1 rounded-[8px] text-xs font-semibold flex items-center gap-1 transition-all ${
                 taggedGridRatio === '1:1'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-[#636366] hover:text-[#1C1C1E]'
               }`}
             >
               <Square className="w-3 h-3" />
@@ -109,10 +109,10 @@ export default function TaggedEditor({
             <button
               type="button"
               onClick={() => onChangeGridRatio('4:5')}
-              className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+              className={`min-h-[32px] px-2.5 py-1 rounded-[8px] text-xs font-semibold flex items-center gap-1 transition-all ${
                 taggedGridRatio === '4:5'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-[#636366] hover:text-[#1C1C1E]'
               }`}
             >
               <RectangleVertical className="w-3 h-3" />
@@ -123,14 +123,14 @@ export default function TaggedEditor({
       </div>
 
       {tagged.length === 0 ? (
-        <div className="py-10 px-4 text-center rounded-xl border border-dashed border-slate-300 bg-slate-50/50 space-y-2.5">
-          <p className="text-sm font-semibold text-slate-800">
+        <div className="py-10 px-4 text-center rounded-2xl border border-dashed border-black/[0.15] bg-[#F2F2F7]/50 space-y-2.5">
+          <p className="text-sm font-semibold text-[#1C1C1E]">
             Belum ada foto Tagged
           </p>
           <button
             type="button"
             onClick={onAddTagged}
-            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors"
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-full transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tambah Foto Tagged Pertama</span>
@@ -141,7 +141,7 @@ export default function TaggedEditor({
           {tagged.map((item, idx) => (
             <div
               key={item.id}
-              className="p-3.5 rounded-xl border border-slate-200 bg-white flex gap-3 items-start"
+              className="p-3.5 rounded-2xl border border-black/[0.06] bg-[#F2F2F7]/45 flex gap-3 items-start"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -150,18 +150,18 @@ export default function TaggedEditor({
                 referrerPolicy="no-referrer"
                 className={`w-14 ${
                   item.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]'
-                } rounded-lg object-cover border border-slate-200 bg-slate-100 shrink-0`}
+                } rounded-xl object-cover border border-black/[0.08] bg-white shrink-0`}
               />
 
               <div className="flex-1 space-y-2 min-w-0">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-900 tabular-nums">
+                  <span className="text-xs font-semibold text-[#1C1C1E] tabular-nums">
                     Tagged #{idx + 1} · {item.aspectRatio}
                   </span>
                   <button
                     type="button"
                     onClick={() => onRemoveTagged(idx)}
-                    className="min-w-[32px] min-h-[32px] flex items-center justify-center text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                    className="min-w-[32px] min-h-[32px] flex items-center justify-center text-[#FF3B30] hover:bg-[#FF3B30]/10 rounded-full transition-colors"
                     title="Hapus foto Tagged ini"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -172,7 +172,7 @@ export default function TaggedEditor({
                   <button
                     type="button"
                     onClick={() => onTriggerUpload(idx)}
-                    className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors"
+                    className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-xl transition-colors"
                   >
                     <Upload className="w-3 h-3 shrink-0" />
                     <span>Upload</span>
@@ -181,7 +181,7 @@ export default function TaggedEditor({
                     <button
                       type="button"
                       onClick={() => onOpenDrivePicker(idx)}
-                      className="min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors shrink-0"
+                      className="min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-xl transition-colors shrink-0"
                       title="Pilih dari Google Drive"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
@@ -193,7 +193,7 @@ export default function TaggedEditor({
                 <button
                   type="button"
                   onClick={() => onResetSingleTagged(idx)}
-                  className="w-full min-h-[34px] inline-flex items-center justify-center gap-1 px-2 py-1 text-xs font-medium text-slate-500 hover:text-slate-800 rounded-lg transition-colors"
+                  className="w-full min-h-[34px] inline-flex items-center justify-center gap-1 px-2 py-1 text-xs font-medium text-[#636366] hover:text-[#1C1C1E] rounded-xl transition-colors"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>Polos Default</span>

@@ -63,7 +63,8 @@ export default function CropperModal({
     canvasH: 360,
   });
 
-  const canSwitchRatio = targetType === 'feed' || targetType === 'tagged';
+  const canSwitchRatio =
+    targetType === 'feed' || targetType === 'tagged' || targetType === 'post';
   const isCircularGuide = targetType === 'avatar' || targetType === 'highlight';
 
   const drawCanvas = useCallback(() => {
@@ -197,7 +198,7 @@ export default function CropperModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[4px] p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -206,12 +207,12 @@ export default function CropperModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="bg-white rounded-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-slate-200 p-4 sm:p-5 shadow-xl"
+            className="bg-white rounded-[24px] max-w-md w-full max-h-[92vh] overflow-y-auto border border-black/[0.08] p-4 sm:p-5 shadow-2xl"
           >
-            <div className="flex items-start justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-start justify-between pb-3 border-b border-black/[0.06]">
               <div>
-                <h3 className="font-semibold text-base text-slate-900">{titleText}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <h3 className="font-semibold text-base text-[#1C1C1E]">{titleText}</h3>
+                <p className="text-xs text-[#636366] mt-0.5">
                   Geser foto &amp; atur zoom. Otomatis dikompresi ke WebP.
                 </p>
               </div>
@@ -219,7 +220,7 @@ export default function CropperModal({
                 type="button"
                 onClick={onCancel}
                 disabled={isSaving}
-                className="min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center bg-[#F2F2F7] text-[#636366] hover:text-[#1C1C1E] rounded-full"
                 aria-label="Tutup"
               >
                 <X className="w-4 h-4" />
@@ -229,17 +230,17 @@ export default function CropperModal({
             {/* Instagram-style 1:1 vs 4:5 Aspect Ratio Switcher for Posts */}
             {canSwitchRatio && (
               <div className="pt-3 flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-600">
+                <span className="text-xs font-medium text-[#636366]">
                   Rasio Instagram:
                 </span>
-                <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+                <div className="flex items-center bg-[#767680]/[0.12] p-[3px] rounded-[11px]">
                   <button
                     type="button"
                     onClick={() => handleSelectRatio('1:1')}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                    className={`min-h-[34px] px-3 py-1 rounded-[8px] text-xs font-semibold flex items-center gap-1.5 transition-all ${
                       selectedRatio === '1:1'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                        : 'text-[#636366] hover:text-[#1C1C1E]'
                     }`}
                   >
                     <Square className="w-3.5 h-3.5" />
@@ -248,10 +249,10 @@ export default function CropperModal({
                   <button
                     type="button"
                     onClick={() => handleSelectRatio('4:5')}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                    className={`min-h-[34px] px-3 py-1 rounded-[8px] text-xs font-semibold flex items-center gap-1.5 transition-all ${
                       selectedRatio === '4:5'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                        : 'text-[#636366] hover:text-[#1C1C1E]'
                     }`}
                   >
                     <RectangleVertical className="w-3.5 h-3.5" />
@@ -263,7 +264,7 @@ export default function CropperModal({
 
             {/* Canvas Crop Viewport */}
             <div className="py-4 flex flex-col items-center gap-4">
-              <div className="relative max-w-full bg-slate-900 rounded-xl overflow-hidden border border-slate-300">
+              <div className="relative max-w-full bg-[#1C1C1E] rounded-2xl overflow-hidden border border-black/15">
                 <canvas
                   ref={canvasRef}
                   onPointerDown={(e) => {
@@ -320,7 +321,7 @@ export default function CropperModal({
 
               {/* Zoom Slider */}
               <div className="w-full px-1 flex items-center gap-3">
-                <ZoomOut className="w-4 h-4 text-slate-400 shrink-0" />
+                <ZoomOut className="w-4 h-4 text-[#8E8E93] shrink-0" />
                 <input
                   type="range"
                   min={1}
@@ -329,17 +330,17 @@ export default function CropperModal({
                   value={zoom}
                   onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
                   aria-label="Zoom Foto"
-                  className="w-full accent-slate-900 cursor-pointer"
+                  className="w-full accent-[#007AFF] cursor-pointer"
                 />
-                <ZoomIn className="w-4 h-4 text-slate-400 shrink-0" />
-                <span className="text-xs font-mono text-slate-500 w-10 text-right tabular-nums">
+                <ZoomIn className="w-4 h-4 text-[#8E8E93] shrink-0" />
+                <span className="text-xs font-mono text-[#636366] w-10 text-right tabular-nums">
                   {zoom.toFixed(1)}x
                 </span>
               </div>
 
               {isGoogleConnected && (
-                <div className="w-full flex items-center gap-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                  <Upload className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <div className="w-full flex items-center gap-2 text-xs text-[#3C3C43] bg-[#F2F2F7] border border-black/[0.05] rounded-2xl px-3.5 py-2.5">
+                  <Upload className="w-3.5 h-3.5 text-[#007AFF] shrink-0" />
                   <span>
                     Hasil WebP otomatis tersimpan ke folder Google Drive sesuai kategori.
                   </span>
@@ -347,12 +348,12 @@ export default function CropperModal({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-black/[0.06]">
               <button
                 type="button"
                 onClick={handleDirectWithoutCrop}
                 disabled={isSaving}
-                className="min-h-[40px] px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
+                className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-[#1C1C1E] bg-[#F2F2F7] rounded-full hover:bg-[#E5E5EA] transition-colors"
               >
                 Tanpa Crop
               </button>
@@ -361,7 +362,7 @@ export default function CropperModal({
                   type="button"
                   onClick={onCancel}
                   disabled={isSaving}
-                  className="min-h-[40px] px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-xl"
+                  className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-[#636366] hover:text-[#1C1C1E] rounded-full"
                 >
                   Batal
                 </button>
@@ -369,7 +370,7 @@ export default function CropperModal({
                   type="button"
                   onClick={handleApplyCrop}
                   disabled={isSaving}
-                  className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-xl transition-colors"
+                  className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-55 rounded-full transition-colors"
                 >
                   {isSaving ? 'Mengompresi...' : 'Simpan Crop'}
                 </button>

@@ -106,7 +106,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="id" className={fontVars}>
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-slate-50 text-slate-900 antialiased font-[family-name:var(--font-dmsans)]"
+        className="min-h-screen bg-[#F2F2F7] text-[#1C1C1E] antialiased font-[family-name:var(--font-dmsans)]"
       >
         {children}
       </body>

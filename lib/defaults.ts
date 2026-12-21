@@ -1,8 +1,10 @@
 import type {
   FeedItem,
   FontClass,
+  IGPostState,
   IGProfileState,
   PostAspectRatio,
+  PostSlideItem,
   ReelItem,
   TaggedItem,
 } from '@/types/profile';
@@ -13,6 +15,7 @@ export const LEGACY_STORAGE_KEYS = [
   'ig_profile_generator_workspace_v4',
 ];
 export const MAX_MEDIA_ITEMS = 12;
+export const MAX_POST_SLIDES = 6;
 
 export const PLAIN_COLORS = [
   '#E2E8F0',
@@ -121,6 +124,117 @@ export function createTaggedItem(
   };
 }
 
+export function createDefaultPostSlideDataUrl(
+  title: string,
+  subtitle: string,
+  gradStart: string,
+  gradEnd: string,
+  ratio: PostAspectRatio = '4:5'
+): string {
+  const height = ratio === '1:1' ? 800 : 1000;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="${height}" viewBox="0 0 800 ${height}"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${gradStart}"/><stop offset="100%" stop-color="${gradEnd}"/></linearGradient></defs><rect width="800" height="${height}" fill="url(#g)"/><circle cx="650" cy="200" r="180" fill="rgba(255,255,255,0.12)"/><circle cx="140" cy="${
+    height - 180
+  }" r="240" fill="rgba(255,255,255,0.08)"/><text x="50%" y="46%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="40" font-weight="bold">${title}</text><text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-family="sans-serif" font-size="22">${subtitle}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export function createPostSlideItem(
+  idx: number,
+  ratio: PostAspectRatio = '4:5',
+  deterministicId?: string
+): PostSlideItem {
+  const palettes: [string, string][] = [
+    ['#4f46e5', '#ec4899'],
+    ['#0ea5e9', '#6366f1'],
+    ['#10b981', '#0ea5e9'],
+    ['#f59e0b', '#ef4444'],
+    ['#8b5cf6', '#ec4899'],
+    ['#334155', '#0f172a'],
+  ];
+  const [g1, g2] = palettes[idx % palettes.length];
+  return {
+    id:
+      deterministicId ||
+      `post_slide_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+    img: createDefaultPostSlideDataUrl(
+      `Slide ${idx + 1}`,
+      `Rasio ${ratio}`,
+      g1,
+      g2,
+      ratio
+    ),
+    aspectRatio: ratio,
+  };
+}
+
+export function getDefaultPostState(isPrimaryDefault = true): IGPostState {
+  if (isPrimaryDefault) {
+    return {
+      showAudio: true,
+      audioIcon: '🎵',
+      audioText: 'Hindia • Evaluasi (Original Audio)',
+      aspectRatio: '4:5',
+      photos: [
+        {
+          id: 'post_slide_def_0',
+          aspectRatio: '4:5',
+          img: createDefaultPostSlideDataUrl(
+            'Senja di Braga',
+            'Rasio 4:5 • Slide 1',
+            '#4f46e5',
+            '#ec4899',
+            '4:5'
+          ),
+        },
+        {
+          id: 'post_slide_def_1',
+          aspectRatio: '4:5',
+          img: createDefaultPostSlideDataUrl(
+            'Kopi & Cerita',
+            'Geser ke Kiri / Kanan • Slide 2',
+            '#0ea5e9',
+            '#6366f1',
+            '4:5'
+          ),
+        },
+      ],
+      isLiked: true,
+      isBookmarked: false,
+      likesCount: '1,240',
+      commentsCount: '84',
+      sharesCount: '19',
+      showLikedBy: true,
+      likedByColor: '#ec4899',
+      likedByText: 'Liked by *nara.senja* and *1,240 others*',
+      caption:
+        'Senja di sudut kota Bandung selalu punya cara sendiri buat bikin rindu terasa lebih tenang. ☕📖 #NovelCerita #BandungVibes',
+      postDateISO: '2026-11-18',
+      postDateText: '18 November 2026',
+    };
+  }
+
+  return {
+    showAudio: true,
+    audioIcon: '🎵',
+    audioText: 'Original Audio',
+    aspectRatio: '4:5',
+    photos: [
+      createPostSlideItem(0, '4:5'),
+    ],
+    isLiked: true,
+    isBookmarked: false,
+    likesCount: '420',
+    commentsCount: '12',
+    sharesCount: '3',
+    showLikedBy: true,
+    likedByColor: '#6366f1',
+    likedByText: 'Liked by *teman.cerita* and *420 others*',
+    caption: 'Memulai babak cerita baru... ✨',
+    postDateISO: '2026-11-18',
+    postDateText: '18 November 2026',
+  };
+}
+
 export function getDefaultProfileState(): IGProfileState {
   const defaultAvatar = createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
   const highlights = [
@@ -160,6 +274,8 @@ export function getDefaultProfileState(): IGProfileState {
     feedGridRatio: '4:5',
     taggedGridRatio: '4:5',
     phone: {
+      osStyle: 'ios',
+      androidNavStyle: 'buttons',
       time: '09:41',
       signalBars: 4,
       wifiMode: 'wifi',
@@ -188,9 +304,17 @@ export function getDefaultProfileState(): IGProfileState {
       count: 4,
       items: highlights,
     },
-    feeds: [createFeedItem(0), createFeedItem(1), createFeedItem(2)],
-    reels: [createReelItem(0)],
-    tagged: [createTaggedItem(0), createTaggedItem(1)],
+    feeds: [
+      createFeedItem(0, '4:5', 'feed_def_0'),
+      createFeedItem(1, '4:5', 'feed_def_1'),
+      createFeedItem(2, '4:5', 'feed_def_2'),
+    ],
+    reels: [createReelItem(0, 'reel_def_0')],
+    tagged: [
+      createTaggedItem(0, '4:5', 'tagged_def_0'),
+      createTaggedItem(1, '4:5', 'tagged_def_1'),
+    ],
+    post: getDefaultPostState(true),
   };
 }
 
@@ -243,6 +367,8 @@ export function getBlankProfileState(profileNumber: number): IGProfileState {
     feedGridRatio: '4:5',
     taggedGridRatio: '4:5',
     phone: {
+      osStyle: 'ios',
+      androidNavStyle: 'buttons',
       time: '09:41',
       signalBars: 4,
       wifiMode: 'wifi',
@@ -274,6 +400,7 @@ export function getBlankProfileState(profileNumber: number): IGProfileState {
     feeds,
     reels: [],
     tagged: [],
+    post: getDefaultPostState(false),
   };
 }
 
@@ -357,6 +484,51 @@ export function normalizeProfileObject(raw: Partial<IGProfileState> | Record<str
     };
   });
 
+  const rawPost = (obj.post || {}) as Record<string, unknown>;
+  const defPost = def.post;
+  const postAspectRatio: PostAspectRatio =
+    rawPost.aspectRatio === '1:1' ? '1:1' : '4:5';
+  const rawPostPhotos = Array.isArray(rawPost.photos)
+    ? rawPost.photos
+    : defPost.photos;
+  const postPhotos: PostSlideItem[] = rawPostPhotos
+    .slice(0, MAX_POST_SLIDES)
+    .map((item, i) => {
+      if (typeof item === 'string') {
+        return {
+          id: `post_slide_norm_${i}`,
+          img: isValidImageSrc(item)
+            ? item
+            : createDefaultPostSlideDataUrl(
+                `Slide ${i + 1}`,
+                `Rasio ${postAspectRatio}`,
+                '#4f46e5',
+                '#ec4899',
+                postAspectRatio
+              ),
+          aspectRatio: postAspectRatio,
+        };
+      }
+      const src = (item || {}) as Record<string, unknown>;
+      const slideRatio: PostAspectRatio =
+        src.aspectRatio === '1:1' ? '1:1' : postAspectRatio;
+      return {
+        id: typeof src.id === 'string' && src.id ? src.id : `post_slide_norm_${i}`,
+        img: isValidImageSrc(src.img)
+          ? src.img
+          : createDefaultPostSlideDataUrl(
+              `Slide ${i + 1}`,
+              `Rasio ${slideRatio}`,
+              '#4f46e5',
+              '#ec4899',
+              slideRatio
+            ),
+        aspectRatio: slideRatio,
+        driveFileId:
+          typeof src.driveFileId === 'string' ? src.driveFileId : undefined,
+      };
+    });
+
   return {
     id: typeof obj.id === 'string' && obj.id ? obj.id : def.id,
     fontClass: (typeof obj.fontClass === 'string' ? obj.fontClass : def.fontClass) as FontClass,
@@ -369,6 +541,9 @@ export function normalizeProfileObject(raw: Partial<IGProfileState> | Record<str
     feedGridRatio: obj.feedGridRatio === '1:1' ? '1:1' : '4:5',
     taggedGridRatio: obj.taggedGridRatio === '1:1' ? '1:1' : '4:5',
     phone: {
+      osStyle: rawPhone.osStyle === 'android' ? 'android' : 'ios',
+      androidNavStyle:
+        rawPhone.androidNavStyle === 'gesture' ? 'gesture' : 'buttons',
       time: typeof rawPhone.time === 'string' ? rawPhone.time : def.phone.time,
       signalBars: Math.min(4, Math.max(1, Number(rawPhone.signalBars) || 4)),
       wifiMode: (['wifi', '5g', '4g'].includes(String(rawPhone.wifiMode))
@@ -434,7 +609,207 @@ export function normalizeProfileObject(raw: Partial<IGProfileState> | Record<str
     feeds,
     reels,
     tagged,
+    post: {
+      showAudio:
+        typeof rawPost.showAudio === 'boolean' ? rawPost.showAudio : defPost.showAudio,
+      audioIcon:
+        typeof rawPost.audioIcon === 'string' ? rawPost.audioIcon : defPost.audioIcon,
+      audioText:
+        typeof rawPost.audioText === 'string' ? rawPost.audioText : defPost.audioText,
+      aspectRatio: postAspectRatio,
+      photos: postPhotos,
+      isLiked:
+        typeof rawPost.isLiked === 'boolean' ? rawPost.isLiked : defPost.isLiked,
+      isBookmarked:
+        typeof rawPost.isBookmarked === 'boolean'
+          ? rawPost.isBookmarked
+          : defPost.isBookmarked,
+      likesCount:
+        typeof rawPost.likesCount === 'string' ? rawPost.likesCount : defPost.likesCount,
+      commentsCount:
+        typeof rawPost.commentsCount === 'string'
+          ? rawPost.commentsCount
+          : defPost.commentsCount,
+      sharesCount:
+        typeof rawPost.sharesCount === 'string'
+          ? rawPost.sharesCount
+          : defPost.sharesCount,
+      showLikedBy:
+        typeof rawPost.showLikedBy === 'boolean'
+          ? rawPost.showLikedBy
+          : defPost.showLikedBy,
+      likedByColor:
+        typeof rawPost.likedByColor === 'string'
+          ? rawPost.likedByColor
+          : defPost.likedByColor,
+      likedByText:
+        typeof rawPost.likedByText === 'string'
+          ? rawPost.likedByText
+          : defPost.likedByText,
+      caption: typeof rawPost.caption === 'string' ? rawPost.caption : defPost.caption,
+      postDateISO:
+        typeof rawPost.postDateISO === 'string'
+          ? rawPost.postDateISO
+          : defPost.postDateISO,
+      postDateText:
+        typeof rawPost.postDateText === 'string'
+          ? rawPost.postDateText
+          : defPost.postDateText,
+    },
   };
+}
+
+function mapLegacyFontFamilyToClass(fontFamily: unknown): FontClass {
+  const s = String(fontFamily || '').toLowerCase();
+  if (s.includes('jakarta')) return 'font-jakarta';
+  if (s.includes('dm sans')) return 'font-dmsans';
+  if (s.includes('outfit')) return 'font-outfit';
+  if (s.includes('roboto')) return 'font-roboto';
+  return 'font-inter';
+}
+
+export function normalizeLegacyFakePostWorkspace(
+  ws: Record<string, unknown>,
+  idx = 0
+): IGProfileState {
+  const base = getBlankProfileState(idx + 1);
+  const rawPhotos = Array.isArray(ws.photos) ? ws.photos : [];
+  const photos: PostSlideItem[] = rawPhotos.slice(0, MAX_POST_SLIDES).map((src, i) => ({
+    id: `post_legacy_${Date.now()}_${i}`,
+    img: isValidImageSrc(src)
+      ? src
+      : createDefaultPostSlideDataUrl(`Slide ${i + 1}`, 'Rasio 4:5', '#4f46e5', '#ec4899', '4:5'),
+    aspectRatio: '4:5',
+  }));
+
+  const wifiRaw = String(ws.wifiMode || 'wifi').toLowerCase();
+  const wifiMode = wifiRaw === '5g' ? '5g' : wifiRaw === 'lte' || wifiRaw === '4g' ? '4g' : 'wifi';
+
+  return {
+    ...base,
+    id: `profile_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+    fontClass: mapLegacyFontFamilyToClass(ws.fontFamily),
+    profileTheme: ws.igTheme === 'dark' ? 'dark' : 'light',
+    phone: {
+      ...base.phone,
+      time: typeof ws.phoneTime === 'string' ? ws.phoneTime : base.phone.time,
+      signalBars: Math.min(4, Math.max(1, Number(ws.signalBars) || 4)),
+      wifiMode,
+      batteryLevel: Math.min(100, Math.max(5, Number(ws.batteryLevel) || 88)),
+    },
+    profile: {
+      ...base.profile,
+      username: typeof ws.username === 'string' ? ws.username : base.profile.username,
+      displayName: typeof ws.name === 'string' && ws.name ? ws.name : String(ws.username || base.profile.displayName),
+      verified: Boolean(ws.verified),
+      storyRing: 'story',
+      avatar: isValidImageSrc(ws.avatar) ? ws.avatar : base.profile.avatar,
+    },
+    post: {
+      showAudio: typeof ws.showAudio === 'boolean' ? ws.showAudio : true,
+      audioIcon: typeof ws.audioIcon === 'string' ? ws.audioIcon : '🎵',
+      audioText: typeof ws.audioText === 'string' ? ws.audioText : '',
+      aspectRatio: '4:5',
+      photos,
+      isLiked: Boolean(ws.isLiked),
+      isBookmarked: Boolean(ws.isBookmarked),
+      likesCount: typeof ws.likesCount === 'string' ? ws.likesCount : '0',
+      commentsCount: typeof ws.commentsCount === 'string' ? ws.commentsCount : '0',
+      sharesCount: typeof ws.sharesCount === 'string' ? ws.sharesCount : '0',
+      showLikedBy: typeof ws.showLikedBy === 'boolean' ? ws.showLikedBy : true,
+      likedByColor: typeof ws.likedByColor === 'string' ? ws.likedByColor : '#6366f1',
+      likedByText: typeof ws.likedByText === 'string' ? ws.likedByText : '',
+      caption: typeof ws.caption === 'string' ? ws.caption : '',
+      postDateISO: typeof ws.postDateISO === 'string' ? ws.postDateISO : '2026-11-18',
+      postDateText: typeof ws.postDateText === 'string' ? ws.postDateText : '18 November 2026',
+    },
+  };
+}
+
+export function parseImportedJsonToProfiles(parsed: unknown): IGProfileState[] | null {
+  if (Array.isArray(parsed)) {
+    return parsed.map((item) => {
+      const norm = normalizeProfileObject(item as Record<string, unknown>);
+      norm.id = `profile_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      return norm;
+    });
+  }
+  if (!parsed || typeof parsed !== 'object') return null;
+
+  const obj = parsed as Record<string, unknown>;
+
+  // Unified Narrative Studio backup format
+  if (Array.isArray(obj.profiles)) {
+    return obj.profiles.map((item) => {
+      const norm = normalizeProfileObject(item as Record<string, unknown>);
+      norm.id = `profile_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      return norm;
+    });
+  }
+
+  if ('profile' in obj) {
+    const norm = normalizeProfileObject(obj);
+    norm.id = `profile_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    return [norm];
+  }
+
+  // Legacy Fake Post HTML JSON formats
+  if (
+    obj.type === 'ALL_WORKSPACES' &&
+    obj.data &&
+    typeof obj.data === 'object' &&
+    Array.isArray((obj.data as { workspaces?: unknown[] }).workspaces)
+  ) {
+    const list = (obj.data as { workspaces: Record<string, unknown>[] }).workspaces;
+    return list.map((ws, i) => normalizeLegacyFakePostWorkspace(ws, i));
+  }
+
+  if (
+    obj.type === 'SINGLE_WORKSPACE' &&
+    obj.workspace &&
+    typeof obj.workspace === 'object'
+  ) {
+    return [
+      normalizeLegacyFakePostWorkspace(obj.workspace as Record<string, unknown>, 0),
+    ];
+  }
+
+  return null;
+}
+
+export function formatIndonesianDate(isoDate: string): string {
+  if (!isoDate) return '';
+  const months = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) return isoDate;
+  const day = parseInt(parts[2], 10);
+  const monthIdx = parseInt(parts[1], 10) - 1;
+  const monthName = months[monthIdx];
+  const year = parts[0];
+  if (!day || !monthName || !year) return isoDate;
+  return `${day} ${monthName} ${year}`;
+}
+
+export function formatLikedByToHtml(text: string): string {
+  if (!text) return '';
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return escaped.replace(/\*([^*]+)\*/g, '<strong style="font-weight:700;">$1</strong>');
 }
 
 export function formatCleanIGLink(urlStr: string): string {

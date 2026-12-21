@@ -90,7 +90,7 @@ export default function InfoTooltip({ text, label = 'Info' }: InfoTooltipProps) 
         aria-label={label}
         aria-expanded={open}
         aria-describedby={open ? tooltipId : undefined}
-        className="inline-flex items-center justify-center w-6 h-6 -my-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+        className="inline-flex items-center justify-center w-6 h-6 -my-1 rounded-full text-[#8E8E93] hover:text-[#007AFF] hover:bg-[#007AFF]/10 active:bg-[#007AFF]/15 transition-colors focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
       >
         <HelpCircle className="w-3.5 h-3.5" />
       </button>
@@ -99,7 +99,7 @@ export default function InfoTooltip({ text, label = 'Info' }: InfoTooltipProps) 
         <span
           id={tooltipId}
           role="tooltip"
-          className={`absolute bottom-full mb-2 z-40 w-60 max-w-[calc(100vw-2rem)] p-2.5 rounded-xl bg-slate-900 text-white text-[11px] font-normal leading-relaxed shadow-lg pointer-events-auto ${posClass}`}
+          className={`absolute bottom-full mb-2 z-40 w-60 max-w-[calc(100vw-2rem)] p-3 rounded-2xl bg-[#1C1C1E]/95 backdrop-blur-md text-white text-[11px] font-normal leading-relaxed shadow-xl pointer-events-auto ${posClass}`}
         >
           {text}
         </span>

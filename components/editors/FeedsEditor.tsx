@@ -19,6 +19,7 @@ import type {
 } from '@/types/profile';
 import { MAX_MEDIA_ITEMS } from '@/lib/defaults';
 import InfoTooltip from '@/components/InfoTooltip';
+import CupertinoSwitch from '@/components/CupertinoSwitch';
 
 interface FeedsEditorProps {
   profileState: IGProfileState;
@@ -54,11 +55,11 @@ export default function FeedsEditor({
   return (
     <div className="space-y-5">
       {/* Top Toolbar */}
-      <div className="pb-4 border-b border-slate-100 space-y-3.5">
+      <div className="pb-4 border-b border-black/[0.06] space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-[#1C1C1E]">
             <span>Grid Feeds</span>
-            <span className="font-mono text-xs text-slate-500 tabular-nums">
+            <span className="font-mono text-xs text-[#8E8E93] tabular-nums">
               ({feeds.length}/{MAX_MEDIA_ITEMS})
             </span>
             <InfoTooltip text="Unggah foto ke grid Feed dengan pilihan rasio 1:1 (persegi) atau 4:5 (potret) ala Instagram." />
@@ -69,7 +70,7 @@ export default function FeedsEditor({
               type="button"
               disabled={feeds.length >= MAX_MEDIA_ITEMS}
               onClick={onAddFeed}
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-50 rounded-full transition-colors whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Tambah Feed</span>
@@ -77,7 +78,7 @@ export default function FeedsEditor({
             <button
               type="button"
               onClick={onResetAllBlank}
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#3C3C43] bg-[#F2F2F7] hover:bg-[#E5E5EA] rounded-full transition-colors whitespace-nowrap"
               title="Kembalikan semua foto feed ke warna polos"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -94,10 +95,10 @@ export default function FeedsEditor({
                 key={num}
                 type="button"
                 onClick={() => onSetFeedCount(num)}
-                className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors tabular-nums ${
+                className={`min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-full transition-colors tabular-nums ${
                   feeds.length === num
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    ? 'bg-[#007AFF] text-white'
+                    : 'bg-[#F2F2F7] text-[#3C3C43] hover:bg-[#E5E5EA]'
                 }`}
               >
                 {num === 0 ? '0' : num}
@@ -105,14 +106,14 @@ export default function FeedsEditor({
             ))}
           </div>
 
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+          <div className="flex items-center bg-[#767680]/[0.12] p-[3px] rounded-[11px]">
             <button
               type="button"
               onClick={() => onChangeGridRatio('1:1')}
-              className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+              className={`min-h-[32px] px-2.5 py-1 rounded-[8px] text-xs font-semibold flex items-center gap-1 transition-all ${
                 feedGridRatio === '1:1'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-[#636366] hover:text-[#1C1C1E]'
               }`}
             >
               <Square className="w-3 h-3" />
@@ -121,10 +122,10 @@ export default function FeedsEditor({
             <button
               type="button"
               onClick={() => onChangeGridRatio('4:5')}
-              className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+              className={`min-h-[32px] px-2.5 py-1 rounded-[8px] text-xs font-semibold flex items-center gap-1 transition-all ${
                 feedGridRatio === '4:5'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-[#636366] hover:text-[#1C1C1E]'
               }`}
             >
               <RectangleVertical className="w-3 h-3" />
@@ -133,44 +134,42 @@ export default function FeedsEditor({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-          <label className="inline-flex items-center gap-2 min-h-[32px] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={showFeedViews}
-              onChange={(e) => onToggleGlobalViews(e.target.checked)}
-              className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"
-            />
-            <span className="font-medium text-slate-700 inline-flex items-center gap-1.5">
-              <Eye className="w-3.5 h-3.5 text-slate-500" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-[#F2F2F7]/75 border border-black/[0.05]">
+            <span className="text-xs font-medium text-[#1C1C1E] inline-flex items-center gap-1.5">
+              <Eye className="w-3.5 h-3.5 text-[#007AFF]" />
               Tampilkan Views
             </span>
-          </label>
-
-          <label className="inline-flex items-center gap-2 min-h-[32px] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={autoSyncPosts}
-              onChange={(e) => onToggleAutoSyncPosts(e.target.checked)}
-              className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"
+            <CupertinoSwitch
+              checked={showFeedViews}
+              onChange={onToggleGlobalViews}
+              ariaLabel="Tampilkan Views di Grid Feed"
             />
-            <span className="font-medium text-slate-700">
+          </div>
+
+          <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-[#F2F2F7]/75 border border-black/[0.05]">
+            <span className="text-xs font-medium text-[#1C1C1E]">
               Auto sinkron angka Posts
             </span>
-          </label>
+            <CupertinoSwitch
+              checked={autoSyncPosts}
+              onChange={onToggleAutoSyncPosts}
+              ariaLabel="Auto sinkron angka Posts"
+            />
+          </div>
         </div>
       </div>
 
       {/* Feed Cards Grid */}
       {feeds.length === 0 ? (
-        <div className="py-10 px-4 text-center rounded-xl border border-dashed border-slate-300 bg-slate-50/50 space-y-2.5">
-          <p className="text-sm font-semibold text-slate-800">
+        <div className="py-10 px-4 text-center rounded-2xl border border-dashed border-black/[0.15] bg-[#F2F2F7]/50 space-y-2.5">
+          <p className="text-sm font-semibold text-[#1C1C1E]">
             Belum ada foto Feed
           </p>
           <button
             type="button"
             onClick={onAddFeed}
-            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors"
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-full transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tambah Foto Feed Pertama</span>
@@ -181,35 +180,39 @@ export default function FeedsEditor({
           {feeds.map((item, idx) => (
             <div
               key={item.id}
-              className="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-3"
+              className="p-3.5 rounded-2xl border border-black/[0.06] bg-[#F2F2F7]/45 flex flex-col gap-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-900 tabular-nums">
+                <span className="text-xs font-semibold text-[#1C1C1E] tabular-nums">
                   Feed #{idx + 1} · {item.aspectRatio}
                 </span>
-                <div className="flex items-center gap-2.5">
-                  <label className="inline-flex items-center gap-1 cursor-pointer text-xs text-slate-600">
-                    <input
-                      type="checkbox"
-                      checked={item.pinned}
-                      onChange={(e) => onUpdateFeed(idx, { pinned: e.target.checked })}
-                      className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"
-                    />
-                    <span>Pin</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1 cursor-pointer text-xs text-slate-600">
-                    <input
-                      type="checkbox"
-                      checked={item.showViews}
-                      onChange={(e) => onUpdateFeed(idx, { showViews: e.target.checked })}
-                      className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"
-                    />
-                    <span>Views</span>
-                  </label>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateFeed(idx, { pinned: !item.pinned })}
+                    className={`min-h-[28px] px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors ${
+                      item.pinned
+                        ? 'bg-[#007AFF] text-white'
+                        : 'bg-white text-[#636366] border border-black/[0.08] hover:text-[#1C1C1E]'
+                    }`}
+                  >
+                    Pin
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateFeed(idx, { showViews: !item.showViews })}
+                    className={`min-h-[28px] px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors ${
+                      item.showViews
+                        ? 'bg-[#007AFF] text-white'
+                        : 'bg-white text-[#636366] border border-black/[0.08] hover:text-[#1C1C1E]'
+                    }`}
+                  >
+                    Views
+                  </button>
                   <button
                     type="button"
                     onClick={() => onRemoveFeed(idx)}
-                    className="min-w-[32px] min-h-[32px] flex items-center justify-center text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                    className="min-w-[32px] min-h-[32px] flex items-center justify-center text-[#FF3B30] hover:bg-[#FF3B30]/10 rounded-full transition-colors"
                     title="Hapus foto Feed ini"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -225,14 +228,14 @@ export default function FeedsEditor({
                   referrerPolicy="no-referrer"
                   className={`w-16 ${
                     item.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]'
-                  } rounded-lg object-cover border border-slate-200 bg-slate-100 shrink-0`}
+                  } rounded-xl object-cover border border-black/[0.08] bg-white shrink-0`}
                 />
                 <div className="flex-1 space-y-2 min-w-0">
                   <div className="flex gap-1.5">
                     <button
                       type="button"
                       onClick={() => onTriggerUpload(idx)}
-                      className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors"
+                      className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-xl transition-colors"
                     >
                       <Upload className="w-3 h-3 shrink-0" />
                       <span>Upload</span>
@@ -241,7 +244,7 @@ export default function FeedsEditor({
                       <button
                         type="button"
                         onClick={() => onOpenDrivePicker(idx)}
-                        className="min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors shrink-0"
+                        className="min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-xl transition-colors shrink-0"
                         title="Pilih dari Google Drive"
                       >
                         <FolderOpen className="w-3.5 h-3.5" />
@@ -251,14 +254,14 @@ export default function FeedsEditor({
                   </div>
 
                   <div className="relative flex items-center">
-                    <Eye className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                    <Eye className="w-3.5 h-3.5 text-[#8E8E93] absolute left-2.5 pointer-events-none" />
                     <input
                       type="text"
                       value={item.views}
                       onChange={(e) => onUpdateFeed(idx, { views: e.target.value })}
                       placeholder="18.4K"
-                      className={`w-full pl-8 pr-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:border-blue-600 ${
-                        !item.showViews || !showFeedViews ? 'opacity-50' : ''
+                      className={`w-full pl-8 pr-2.5 py-2 text-xs bg-white border border-black/[0.08] rounded-xl text-[#1C1C1E] tabular-nums focus:outline-none focus:border-[#007AFF] transition-colors ${
+                        !item.showViews || !showFeedViews ? 'opacity-45' : ''
                       }`}
                     />
                   </div>
@@ -268,7 +271,7 @@ export default function FeedsEditor({
                     onChange={(e) =>
                       onUpdateFeed(idx, { type: e.target.value as FeedType })
                     }
-                    className="w-full px-2 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:border-blue-600"
+                    className="w-full px-2.5 py-2 text-xs bg-white border border-black/[0.08] rounded-xl text-[#3C3C43] focus:outline-none focus:border-[#007AFF] transition-colors"
                   >
                     <option value="single">Tanpa Ikon Sudut</option>
                     <option value="carousel">Ikon Carousel</option>

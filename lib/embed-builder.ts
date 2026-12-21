@@ -1,9 +1,10 @@
-import type { IGProfileState, PreviewTab } from '@/types/profile';
+import type { IGProfileState, PhoneStatusConfig, PreviewTab } from '@/types/profile';
 import {
   createSolidPlaceholderDataUrl,
   escapeHtmlText,
   formatBioToHtml,
   formatCleanIGLink,
+  formatLikedByToHtml,
   getFontFamilyCssRule,
   isValidImageSrc,
 } from './defaults';
@@ -12,6 +13,128 @@ export interface EmbedBuildOptions {
   frameStyle: 'phone' | 'card';
   heightMode: 'auto' | '720' | '790';
   defaultTab: PreviewTab;
+}
+
+function buildEmbedOsStatusBarHtml(
+  phone: PhoneStatusConfig,
+  bgHex: string,
+  fgHex: string,
+  compact = false
+): string {
+  const osStyle = phone.osStyle === 'android' ? 'android' : 'ios';
+  const barsCount = Math.min(4, Math.max(1, phone.signalBars || 4));
+  const battLevel = Math.min(100, Math.max(5, phone.batteryLevel || 88));
+  const timeStr = escapeHtmlText(phone.time || '09:41');
+  const uid = Math.random().toString(36).slice(2, 7);
+
+  if (osStyle === 'android') {
+    const triFillWidth = (barsCount / 4) * 11 + 1.5;
+    const battFillHeight = Math.max(1.5, (10.2 * battLevel) / 100);
+    const battFillY = 2.9 + (10.2 - battFillHeight);
+    const andrBattColor = battLevel <= 15 ? '#EA4335' : fgHex;
+    const netHtml =
+      phone.wifiMode === 'wifi'
+        ? `<svg width="15" height="12" viewBox="0 0 16 12" fill="none" style="display:block;"><circle cx="8" cy="9.5" r="1.15" fill="${fgHex}"/><path d="M5.1 7.6a4.2 4.2 0 0 1 5.8 0" stroke="${fgHex}" stroke-width="1.55" stroke-linecap="round"/><path d="M2.7 5.2a7.6 7.6 0 0 1 10.6 0" stroke="${fgHex}" stroke-width="1.55" stroke-linecap="round"/><path d="M0.6 2.9a10.8 10.8 0 0 1 14.8 0" stroke="${fgHex}" stroke-width="1.55" stroke-linecap="round"/></svg>`
+        : `<span style="font-size:10.5px;font-weight:700;line-height:1;">${
+            phone.wifiMode === '5g' ? '5G' : 'LTE'
+          }</span>`;
+
+    return `
+      <div style="height:${compact ? 36 : 40}px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;background:${bgHex};color:${fgHex};flex-shrink:0;">
+        <div style="font-size:13px;font-weight:500;line-height:1;">${timeStr}</div>
+        <div style="display:flex;align-items:center;gap:5px;">
+          ${netHtml}
+          <svg width="13" height="12" viewBox="0 0 14 13" style="display:block;">
+            <defs><clipPath id="emb-sig-${uid}"><rect x="0" y="0" width="${triFillWidth}" height="13"/></clipPath></defs>
+            <path d="M1.5 11.5 12.5 1.2v10.3H1.5Z" fill="${fgHex}" fill-opacity="0.28"/>
+            <path d="M1.5 11.5 12.5 1.2v10.3H1.5Z" fill="${fgHex}" clip-path="url(#emb-sig-${uid})"/>
+          </svg>
+          <div style="display:flex;align-items:center;gap:3px;">
+            ${
+              phone.showBatteryPercent
+                ? `<span style="font-size:11px;font-weight:500;line-height:1;">${battLevel}%</span>`
+                : ''
+            }
+            <svg width="9" height="14" viewBox="0 0 10 15" style="display:block;">
+              <rect x="3.2" y="0.6" width="3.6" height="1.5" rx="0.5" fill="${fgHex}" fill-opacity="0.45"/>
+              <rect x="1.2" y="2.2" width="7.6" height="11.8" rx="1.5" fill="${fgHex}" fill-opacity="0.28"/>
+              <rect x="1.2" y="${battFillY}" width="7.6" height="${battFillHeight}" rx="1.2" fill="${andrBattColor}"/>
+            </svg>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  const iosBattFillW = (22.5 * battLevel) / 100;
+  const iosBattColor = battLevel <= 15 ? '#FF3B30' : fgHex;
+  const iosBarsSvg = [
+    { x: 0.5, y: 6.5, h: 4.5 },
+    { x: 4.8, y: 4.6, h: 6.4 },
+    { x: 9.1, y: 2.5, h: 8.5 },
+    { x: 13.4, y: 0.4, h: 10.6 },
+  ]
+    .map(
+      (b, idx) =>
+        `<rect x="${b.x}" y="${b.y}" width="3" height="${b.h}" rx="1.1" fill="${fgHex}" fill-opacity="${
+          idx < barsCount ? '1' : '0.28'
+        }"/>`
+    )
+    .join('');
+
+  const iosNetHtml =
+    phone.wifiMode === 'wifi'
+      ? `<svg width="16" height="12" viewBox="0 0 16 12" fill="none" style="display:block;"><circle cx="8" cy="10.2" r="1.25" fill="${fgHex}"/><path d="M5.15 7.7a4.1 4.1 0 0 1 5.7 0" stroke="${fgHex}" stroke-width="1.55" stroke-linecap="round"/><path d="M2.8 5.2a7.5 7.5 0 0 1 10.4 0" stroke="${fgHex}" stroke-width="1.55" stroke-linecap="round"/><path d="M0.75 2.8a10.6 10.6 0 0 1 14.5 0" stroke="${fgHex}" stroke-width="1.55" stroke-linecap="round"/></svg>`
+      : `<span style="font-size:11px;font-weight:700;line-height:1;">${
+          phone.wifiMode === '5g' ? '5G' : 'LTE'
+        }</span>`;
+
+  const iosBattSvg = phone.showBatteryPercent
+    ? `<svg width="27" height="13" viewBox="0 0 27 13" style="display:block;">
+        <defs>
+          <clipPath id="emb-ios-sh-${uid}"><rect x="0.5" y="0.5" width="22.5" height="12" rx="3.8"/></clipPath>
+          <clipPath id="emb-ios-fl-${uid}"><rect x="0.5" y="0.5" width="${iosBattFillW}" height="12"/></clipPath>
+        </defs>
+        <rect x="0.5" y="0.5" width="22.5" height="12" rx="3.8" fill="${fgHex}" fill-opacity="0.34"/>
+        <rect x="0.5" y="0.5" width="${iosBattFillW}" height="12" fill="${iosBattColor}" clip-path="url(#emb-ios-sh-${uid})"/>
+        <text x="11.75" y="6.8" text-anchor="middle" dominant-baseline="central" font-size="8.6" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, sans-serif" fill="${fgHex}">${battLevel}</text>
+        <text x="11.75" y="6.8" text-anchor="middle" dominant-baseline="central" font-size="8.6" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, sans-serif" fill="${bgHex}" clip-path="url(#emb-ios-fl-${uid})">${battLevel}</text>
+        <path d="M24.2 4.3v4.4a1.65 1.65 0 0 0 1.25-1.55V5.85a1.65 1.65 0 0 0-1.25-1.55Z" fill="${fgHex}" fill-opacity="0.4"/>
+      </svg>`
+    : `<svg width="27" height="13" viewBox="0 0 27 13" style="display:block;">
+        <rect x="0.75" y="0.75" width="22" height="11.5" rx="3.6" fill="none" stroke="${fgHex}" stroke-opacity="0.38" stroke-width="1.15"/>
+        <rect x="2.3" y="2.3" width="${Math.max(2, (18.9 * battLevel) / 100)}" height="8.4" rx="2" fill="${iosBattColor}"/>
+        <path d="M24.2 4.3v4.4a1.65 1.65 0 0 0 1.25-1.55V5.85a1.65 1.65 0 0 0-1.25-1.55Z" fill="${fgHex}" fill-opacity="0.4"/>
+      </svg>`;
+
+  return `
+    <div style="height:${compact ? 40 : 44}px;padding:0 22px;display:flex;align-items:center;justify-content:space-between;background:${bgHex};color:${fgHex};flex-shrink:0;">
+      <div style="font-size:15px;font-weight:600;letter-spacing:-0.02em;line-height:1;">${timeStr}</div>
+      <div style="display:flex;align-items:center;gap:5.5px;">
+        <svg width="18" height="11" viewBox="0 0 18 11" style="display:block;">${iosBarsSvg}</svg>
+        ${iosNetHtml}
+        ${iosBattSvg}
+      </div>
+    </div>`;
+}
+
+function buildEmbedOsBottomBarHtml(
+  phone: PhoneStatusConfig,
+  bgHex: string,
+  fgHex: string,
+  borderHex: string
+): string {
+  if (phone.osStyle === 'android') {
+    if (phone.androidNavStyle === 'gesture') {
+      return `<div style="height:18px;background:${bgHex};display:flex;align-items:center;justify-content:center;flex-shrink:0;"><div style="width:96px;height:3.5px;border-radius:999px;background:${fgHex};opacity:0.62;"></div></div>`;
+    }
+    return `
+      <div style="height:36px;padding:0 56px;background:${bgHex};border-top:1px solid ${borderHex};display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" style="opacity:0.65;"><rect x="1.5" y="1.5" width="11" height="11" rx="2.3" stroke="${fgHex}" stroke-width="1.6"/></svg>
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" style="opacity:0.65;"><circle cx="7" cy="7" r="5.3" stroke="${fgHex}" stroke-width="1.6"/></svg>
+        <svg width="13" height="14" viewBox="0 0 14 14" fill="none" style="opacity:0.65;"><path d="M10.8 2.2 3.2 7l7.6 4.8V2.2Z" stroke="${fgHex}" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </div>`;
+  }
+  return `<div style="height:20px;background:${bgHex};display:flex;align-items:center;justify-content:center;padding:4px 0 6px;flex-shrink:0;"><div style="width:126px;height:4.5px;border-radius:999px;background:${fgHex};opacity:0.85;"></div></div>`;
 }
 
 export function buildStandaloneHtmlString(
@@ -48,48 +171,9 @@ export function buildStandaloneHtmlString(
     avatarInnerPadding = '2.5px';
   }
 
-  const barsCount = Math.min(4, Math.max(1, appState.phone.signalBars || 4));
-  const signalBarsHtml = ['6px', '8px', '10px', '12px']
-    .map(
-      (h, i) =>
-        `<span style="width:3px;height:${h};background-color:${fgHex};opacity:${
-          i < barsCount ? '1' : '0.25'
-        };border-radius:1px;display:inline-block;"></span>`
-    )
-    .join('');
-
-  let wifiHtml = `<span style="font-size:10px;font-weight:700;">4G</span>`;
-  if (appState.phone.wifiMode === 'wifi') {
-    wifiHtml = `<svg style="width:15px;height:13px;" viewBox="0 0 24 24" fill="${fgHex}"><path d="M12 4.5C7 4.5 2.73 7.11 0 11c1.69 1.69 3.21 3.22 4.5 4.5 1.93-2.42 4.58-3.8 7.5-3.8s5.57 1.38 7.5 3.8c1.29-1.28 2.81-2.81 4.5-4.5-2.73-3.89-7-6.5-12-6.5zM12 14.2c-2.07 0-3.95.96-5.25 2.55L12 22l5.25-5.25c-1.3-1.59-3.18-2.55-5.25-2.55z"/></svg>`;
-  } else if (appState.phone.wifiMode === '5g') {
-    wifiHtml = `<span style="font-size:10px;font-weight:700;">5G</span>`;
-  }
-
-  const battLevel = Math.min(100, Math.max(5, appState.phone.batteryLevel || 88));
-  const battTextHtml = appState.phone.showBatteryPercent
-    ? `<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:800;color:${
-        isDark ? '#000' : '#fff'
-      };text-shadow:0 0 2px ${isDark ? '#fff' : '#000'};">${battLevel}</span>`
-    : '';
-
   const statusBarHtml =
     frameStyle === 'phone'
-      ? `
-    <div style="height:42px;padding:0 22px;display:flex;align-items:center;justify-content:space-between;background:${bgHex};color:${fgHex};flex-shrink:0;">
-      <div style="font-size:13.5px;font-weight:600;">${escapeHtmlText(
-        appState.phone.time || '09:41'
-      )}</div>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <div style="display:flex;align-items:flex-end;gap:2px;height:12px;">${signalBarsHtml}</div>
-        <div style="display:flex;align-items:center;">${wifiHtml}</div>
-        <div style="display:flex;align-items:center;gap:2px;">
-          <div style="position:relative;width:24px;height:12px;border:1.5px solid ${fgHex};border-radius:3.5px;padding:1.5px;display:flex;align-items:center;">
-            <div style="width:${battLevel}%;height:100%;background:${fgHex};border-radius:1.5px;"></div>
-            ${battTextHtml}
-          </div>
-        </div>
-      </div>
-    </div>`
+      ? buildEmbedOsStatusBarHtml(appState.phone, bgHex, fgHex, false)
       : '';
 
   let bellBadgeHtml = '';
@@ -227,17 +311,15 @@ export function buildStandaloneHtmlString(
       ? `
     <div style="background:${bgHex};color:${fgHex};border-top:1px solid ${borderHex};flex-shrink:0;">
       <div style="height:44px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;">
-        <svg style="width:23px;height:23px;" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5z"/></svg>
-        <svg style="width:23px;height:23px;" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
-        <svg style="width:23px;height:23px;" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-        <svg style="width:23px;height:23px;" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="3" y1="8" x2="21" y2="8"/><polygon points="10 11.5 15 14.5 10 17.5 10 11.5" fill="currentColor"/></svg>
+        <svg style="width:23px;height:23px;" fill="none" stroke="currentColor" stroke-width="1.95" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.2 12 3l9 7.2V20a1 1 0 0 1-1 1h-5.2v-6.2H9.2V21H4a1 1 0 0 1-1-1v-9.8Z"/></svg>
+        <svg style="width:23px;height:23px;" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+        <svg style="width:23px;height:23px;" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5.2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        <svg style="width:23px;height:23px;" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4.5"/><line x1="3" y1="8.2" x2="21" y2="8.2"/><line x1="8.5" y1="3" x2="10.8" y2="8.2"/><line x1="14.2" y1="3" x2="16.5" y2="8.2"/><polygon points="10.2 11.5 15.2 14.5 10.2 17.5 10.2 11.5" fill="currentColor"/></svg>
         <div style="width:24px;height:24px;border-radius:999px;overflow:hidden;border:1.5px solid ${fgHex};">
           <img src="${validAvatar}" alt="Profile" style="width:100%;height:100%;object-fit:cover;display:block;">
         </div>
       </div>
-      <div style="height:14px;display:flex;align-items:center;justify-content:center;padding-bottom:3px;">
-        <div style="width:120px;height:4px;border-radius:999px;background:${fgHex};opacity:0.8;"></div>
-      </div>
+      ${buildEmbedOsBottomBarHtml(appState.phone, bgHex, fgHex, borderHex)}
     </div>`
       : '';
 
@@ -316,7 +398,11 @@ export function buildStandaloneHtmlString(
     ${statusBarHtml}
     <div style="height:44px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;background:${bgHex};color:${fgHex};flex-shrink:0;">
       <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-        <svg style="width:22px;height:22px;flex-shrink:0;" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        ${
+          appState.phone.osStyle === 'android'
+            ? `<svg style="width:22px;height:22px;flex-shrink:0;" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>`
+            : `<svg style="width:23px;height:23px;flex-shrink:0;" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M15.5 19 8.5 12l7-7"/></svg>`
+        }
         <div style="display:flex;align-items:center;gap:4px;overflow:hidden;">
           <span style="font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtmlText(
             appState.profile.username || 'memoryofwind'
@@ -329,7 +415,11 @@ export function buildStandaloneHtmlString(
           <svg style="width:22px;height:22px;" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
           ${bellBadgeHtml}
         </div>
-        <svg style="width:20px;height:20px;" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
+        ${
+          appState.phone.osStyle === 'android'
+            ? `<svg style="width:20px;height:20px;" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="18.5" r="1.75"/></svg>`
+            : `<svg style="width:20px;height:20px;" fill="currentColor" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="18.5" cy="12" r="1.65"/></svg>`
+        }
       </div>
     </div>
 
@@ -457,6 +547,225 @@ export function buildStandaloneHtmlString(
           grid.classList.remove('active');
         }
       }
+    }
+  </script>
+</body>
+</html>`;
+}
+
+export function buildStandalonePostHtmlString(
+  appState: IGProfileState,
+  options: Pick<EmbedBuildOptions, 'frameStyle'>
+): string {
+  const isDark = appState.profileTheme === 'dark';
+  const bgHex = isDark ? '#000000' : '#ffffff';
+  const fgHex = isDark ? '#f5f5f5' : '#0f172a';
+  const borderHex = isDark ? '#262626' : '#e2e8f0';
+  const fontFamilyRule = getFontFamilyCssRule(appState.fontClass);
+  const { post } = appState;
+
+  const validAvatar = isValidImageSrc(appState.profile.avatar)
+    ? appState.profile.avatar
+    : createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
+
+  const storyGradientCss =
+    'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)';
+  const closeFriendsGreenCss = 'linear-gradient(135deg, #1CD14F 0%, #28C946 100%)';
+
+  let avatarRingStyle = `background: ${isDark ? '#262626' : '#dbdbdb'}; padding: 1px;`;
+  let avatarInnerPadding = '0px';
+  if (appState.profile.storyRing === 'story') {
+    avatarRingStyle = `background: ${storyGradientCss}; padding: 2px;`;
+    avatarInnerPadding = '1.5px';
+  } else if (appState.profile.storyRing === 'close_friends') {
+    avatarRingStyle = `background: ${closeFriendsGreenCss}; padding: 2px;`;
+    avatarInnerPadding = '1.5px';
+  }
+
+  const statusBarHtml =
+    options.frameStyle === 'phone'
+      ? buildEmbedOsStatusBarHtml(appState.phone, bgHex, fgHex, true)
+      : '';
+
+  const verifiedSvg = appState.profile.verified
+    ? `<svg style="width:14px;height:14px;color:#0095F6;flex-shrink:0;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm-1.9 14.7L6 12.6l1.5-1.5 2.6 2.6 6.4-6.4 1.5 1.5-7.9 7.9z"/></svg>`
+    : '';
+
+  const audioHtml = post.showAudio
+    ? `<div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.8;margin-top:2px;">
+        <span>${escapeHtmlText(post.audioIcon || '')}</span>
+        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtmlText(
+          post.audioText || ''
+        )}</span>
+      </div>`
+    : '';
+
+  const aspectRatioCss = post.aspectRatio === '1:1' ? '1 / 1' : '4 / 5';
+  const slidesHtml =
+    post.photos.length === 0
+      ? `<div style="min-width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:12px;">Belum ada foto</div>`
+      : post.photos
+          .map(
+            (slide, idx) =>
+              `<div style="min-width:100%;height:100%;"><img src="${slide.img}" alt="Slide ${
+                idx + 1
+              }" style="width:100%;height:100%;object-fit:cover;display:block;"></div>`
+          )
+          .join('');
+
+  const dotsHtml =
+    post.photos.length > 1
+      ? `<div style="padding-top:10px;display:flex;justify-content:center;gap:6px;" id="postDots">${post.photos
+          .map(
+            (_, idx) =>
+              `<button type="button" onclick="goSlide(${idx})" class="ig-dot" style="width:6px;height:6px;border-radius:999px;border:none;cursor:pointer;background:${
+                idx === 0 ? '#0095F6' : fgHex
+              };opacity:${idx === 0 ? '1' : '0.25'};"></button>`
+          )
+          .join('')}</div>`
+      : '';
+
+  const likedByHtml =
+    post.showLikedBy && post.likedByText.trim()
+      ? `<div style="display:flex;align-items:center;gap:8px;padding-top:2px;">
+          <div style="width:16px;height:16px;border-radius:999px;background:${escapeHtmlText(
+            post.likedByColor || '#6366f1'
+          )};border:1px solid rgba(0,0,0,0.1);flex-shrink:0;"></div>
+          <div style="font-size:12.5px;line-height:1.35;">${formatLikedByToHtml(
+            post.likedByText
+          )}</div>
+        </div>`
+      : '';
+
+  const outerBezelCss =
+    options.frameStyle === 'phone'
+      ? 'border-radius:36px;box-shadow:0 20px 45px -10px rgba(15,23,42,0.28), 0 0 0 8px #1e293b;'
+      : `border-radius:18px;border:1px solid ${borderHex};box-shadow:0 10px 25px -5px rgba(15,23,42,0.1);`;
+
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${escapeHtmlText(appState.profile.username || 'post')}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Inter:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Playfair+Display:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: transparent; font-family: ${fontFamilyRule}; display: flex; justify-content: center; padding: 12px; -webkit-font-smoothing: antialiased; }
+  .ig-post-shell { width: 100%; max-width: 375px; background: ${bgHex}; color: ${fgHex}; ${outerBezelCss} overflow: hidden; user-select: none; }
+</style>
+</head>
+<body>
+  <div class="ig-post-shell">
+    ${statusBarHtml}
+    <div style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid ${borderHex};">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+        <div style="${avatarRingStyle}border-radius:999px;flex-shrink:0;">
+          <div style="background:${bgHex};padding:${avatarInnerPadding};border-radius:999px;">
+            <img src="${validAvatar}" alt="Avatar" style="width:32px;height:32px;border-radius:999px;object-fit:cover;display:block;">
+          </div>
+        </div>
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtmlText(
+              appState.profile.username || 'username'
+            )}</span>
+            ${verifiedSvg}
+          </div>
+          ${audioHtml}
+        </div>
+      </div>
+      ${
+        appState.phone.osStyle === 'android'
+          ? `<svg style="width:20px;height:20px;opacity:0.8;" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="18.5" r="1.75"/></svg>`
+          : `<svg style="width:20px;height:20px;opacity:0.8;" fill="currentColor" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="18.5" cy="12" r="1.65"/></svg>`
+      }
+    </div>
+
+    <div style="position:relative;width:100%;aspect-ratio:${aspectRatioCss};overflow:hidden;background:#f1f5f9;">
+      <div id="postTrack" style="display:flex;width:100%;height:100%;transition:transform 0.3s ease;">${slidesHtml}</div>
+      ${
+        post.photos.length > 1
+          ? `<div id="postPill" style="position:absolute;top:12px;right:12px;height:24px;padding:0 10px;border-radius:999px;background:rgba(0,0,0,0.75);color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center;">1/${post.photos.length}</div>
+             <button type="button" onclick="moveSlide(-1)" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:999px;border:none;background:rgba(0,0,0,0.5);color:#fff;cursor:pointer;">‹</button>
+             <button type="button" onclick="moveSlide(1)" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:999px;border:none;background:rgba(0,0,0,0.5);color:#fff;cursor:pointer;">›</button>`
+          : ''
+      }
+    </div>
+
+    ${dotsHtml}
+
+    <div style="padding:10px 14px 8px;display:flex;align-items:center;justify-content:space-between;">
+      <div style="display:flex;align-items:center;gap:16px;">
+        <button type="button" onclick="toggleHeart()" id="btnHeart" style="background:none;border:none;color:inherit;display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <svg id="heartIcon" style="width:23px;height:23px;color:${
+            post.isLiked ? '#f43f5e' : 'inherit'
+          };" fill="${post.isLiked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+          <span style="font-size:13px;font-weight:600;">${escapeHtmlText(post.likesCount)}</span>
+        </button>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <svg style="width:22px;height:22px;" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.656 17.008a9.993 9.993 0 1 0-3.59 3.615L22 22Z"/></svg>
+          <span style="font-size:13px;font-weight:600;">${escapeHtmlText(post.commentsCount)}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <svg style="width:22px;height:22px;" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          <span style="font-size:13px;font-weight:600;">${escapeHtmlText(post.sharesCount)}</span>
+        </div>
+      </div>
+      <button type="button" onclick="toggleSave()" style="background:none;border:none;color:inherit;cursor:pointer;">
+        <svg id="saveIcon" style="width:22px;height:22px;" fill="${
+          post.isBookmarked ? 'currentColor' : 'none'
+        }" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+      </button>
+    </div>
+
+    <div style="padding:0 14px 18px;font-size:13px;display:flex;flex-direction:column;gap:6px;">
+      ${likedByHtml}
+      <div style="line-height:1.4;word-break:break-word;">
+        <strong style="font-weight:700;margin-right:6px;">${escapeHtmlText(
+          appState.profile.username || 'username'
+        )}</strong>
+        <span style="white-space:pre-line;">${formatBioToHtml(post.caption, isDark)}</span>
+      </div>
+      <div style="font-size:11px;opacity:0.55;font-weight:500;">${escapeHtmlText(
+        post.postDateText
+      )}</div>
+    </div>
+    ${
+      options.frameStyle === 'phone'
+        ? buildEmbedOsBottomBarHtml(appState.phone, bgHex, fgHex, borderHex)
+        : ''
+    }
+  </div>
+  <script>
+    var slide = 0;
+    var total = ${post.photos.length};
+    function goSlide(idx) {
+      if (total <= 0) return;
+      slide = Math.max(0, Math.min(total - 1, idx));
+      document.getElementById('postTrack').style.transform = 'translateX(-' + (slide * 100) + '%)';
+      var pill = document.getElementById('postPill');
+      if (pill) pill.textContent = (slide + 1) + '/' + total;
+      var dots = document.querySelectorAll('.ig-dot');
+      for (var i = 0; i < dots.length; i++) {
+        dots[i].style.background = i === slide ? '#0095F6' : '${fgHex}';
+        dots[i].style.opacity = i === slide ? '1' : '0.25';
+      }
+    }
+    function moveSlide(d) { goSlide(slide + d); }
+    var liked = ${post.isLiked ? 'true' : 'false'};
+    function toggleHeart() {
+      liked = !liked;
+      var el = document.getElementById('heartIcon');
+      el.setAttribute('fill', liked ? 'currentColor' : 'none');
+      el.style.color = liked ? '#f43f5e' : 'inherit';
+    }
+    var saved = ${post.isBookmarked ? 'true' : 'false'};
+    function toggleSave() {
+      saved = !saved;
+      document.getElementById('saveIcon').setAttribute('fill', saved ? 'currentColor' : 'none');
     }
   </script>
 </body>

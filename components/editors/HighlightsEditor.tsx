@@ -4,6 +4,7 @@ import React from 'react';
 import { Upload, RotateCcw, FolderOpen } from 'lucide-react';
 import type { HighlightRingMode, IGProfileState } from '@/types/profile';
 import InfoTooltip from '@/components/InfoTooltip';
+import CupertinoSwitch from '@/components/CupertinoSwitch';
 
 interface HighlightsEditorProps {
   profileState: IGProfileState;
@@ -33,28 +34,27 @@ export default function HighlightsEditor({
   const visibleCount = Math.min(4, Math.max(1, count || 4));
 
   return (
-    <div className="pt-6 border-t border-slate-200 space-y-4">
+    <div className="pt-6 border-t border-black/[0.08] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="inline-flex items-center gap-2.5 min-h-[36px] cursor-pointer select-none">
-          <input
-            type="checkbox"
+        <div className="flex items-center gap-3">
+          <CupertinoSwitch
             checked={show}
-            onChange={(e) => onToggleShow(e.target.checked)}
-            className="w-4 h-4 rounded border-slate-300 text-blue-600"
+            onChange={onToggleShow}
+            ariaLabel="Tampilkan Story Highlights"
           />
-          <span className="text-sm font-semibold text-slate-900 inline-flex items-center gap-1.5">
+          <span className="text-sm font-semibold text-[#1C1C1E] inline-flex items-center gap-1.5">
             <span>Story Highlights</span>
             <InfoTooltip text="Menampilkan 1 hingga 4 lingkaran sorotan cerita tepat di bawah tombol Follow." />
           </span>
-        </label>
+        </div>
 
         {show && (
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-600">Slot:</span>
+            <span className="text-xs font-semibold text-[#636366]">Slot:</span>
             <select
               value={visibleCount}
               onChange={(e) => onChangeCount(parseInt(e.target.value, 10) || 4)}
-              className="px-2.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-blue-600"
+              className="px-3 py-2 text-xs font-semibold bg-[#F2F2F7]/75 border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:bg-white focus:outline-none focus:border-[#007AFF] transition-colors"
             >
               <option value={1}>1 Highlight</option>
               <option value={2}>2 Highlights</option>
@@ -85,7 +85,7 @@ export default function HighlightsEditor({
             return (
               <div
                 key={item.id}
-                className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 bg-white"
+                className="flex items-start gap-3 p-3.5 rounded-2xl border border-black/[0.06] bg-[#F2F2F7]/45"
               >
                 <div
                   style={ringStyle}
@@ -106,7 +106,7 @@ export default function HighlightsEditor({
                     value={item.title}
                     onChange={(e) => onUpdateItem(idx, { title: e.target.value })}
                     placeholder="Judul Highlight"
-                    className="w-full px-2.5 py-2 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-xs font-medium bg-white border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:outline-none focus:border-[#007AFF] transition-colors"
                   />
 
                   <select
@@ -114,7 +114,7 @@ export default function HighlightsEditor({
                     onChange={(e) =>
                       onUpdateItem(idx, { ring: e.target.value as HighlightRingMode })
                     }
-                    className="w-full px-2 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:border-blue-600"
+                    className="w-full px-2.5 py-2 text-xs bg-white border border-black/[0.08] rounded-xl text-[#3C3C43] focus:outline-none focus:border-[#007AFF] transition-colors"
                   >
                     <option value="normal">Ring Standar</option>
                     <option value="close_friends">Close Friends</option>
@@ -125,7 +125,7 @@ export default function HighlightsEditor({
                     <button
                       type="button"
                       onClick={() => onTriggerUpload(idx)}
-                      className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors"
+                      className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-xl transition-colors"
                     >
                       <Upload className="w-3 h-3" />
                       <span>Upload</span>
@@ -135,7 +135,7 @@ export default function HighlightsEditor({
                       <button
                         type="button"
                         onClick={() => onOpenDrivePicker(idx)}
-                        className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+                        className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-xl transition-colors"
                       >
                         <FolderOpen className="w-3 h-3" />
                         <span>Drive</span>
@@ -145,7 +145,7 @@ export default function HighlightsEditor({
                     <button
                       type="button"
                       onClick={() => onResetItem(idx)}
-                      className="min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 rounded-lg transition-colors"
+                      className="min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-[#636366] hover:text-[#1C1C1E] rounded-xl transition-colors"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>Polos</span>

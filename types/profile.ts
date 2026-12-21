@@ -1,3 +1,6 @@
+export type StudioMode = 'profile' | 'post';
+export type PhoneOsStyle = 'ios' | 'android';
+export type AndroidNavStyle = 'buttons' | 'gesture';
 export type StoryRingMode = 'story' | 'close_friends' | 'none';
 export type HighlightRingMode = 'normal' | 'close_friends' | 'story';
 export type FollowStatus = 'follow' | 'following' | 'requested';
@@ -7,7 +10,7 @@ export type PreviewTab = 'feeds' | 'reels' | 'tagged';
 export type PostAspectRatio = '1:1' | '4:5';
 export type FeedType = 'single' | 'carousel' | 'reel';
 
-// 4 concise main editor categories
+// 4 concise main editor categories (shared across Profile and Post modes)
 export type EditorCategory = 'profil' | 'konten' | 'tampilan' | 'simpan';
 export type ContentSubTab = 'feeds' | 'reels' | 'tagged';
 export type SaveSubTab = 'drive' | 'embed';
@@ -57,7 +60,35 @@ export interface TaggedItem {
   aspectRatio: PostAspectRatio;
 }
 
+export interface PostSlideItem {
+  id: string;
+  img: string;
+  aspectRatio: PostAspectRatio;
+  driveFileId?: string;
+}
+
+export interface IGPostState {
+  showAudio: boolean;
+  audioIcon: string;
+  audioText: string;
+  aspectRatio: PostAspectRatio;
+  photos: PostSlideItem[];
+  isLiked: boolean;
+  isBookmarked: boolean;
+  likesCount: string;
+  commentsCount: string;
+  sharesCount: string;
+  showLikedBy: boolean;
+  likedByColor: string;
+  likedByText: string;
+  caption: string;
+  postDateISO: string;
+  postDateText: string;
+}
+
 export interface PhoneStatusConfig {
+  osStyle: PhoneOsStyle;
+  androidNavStyle: AndroidNavStyle;
   time: string;
   signalBars: number;
   wifiMode: WifiMode;
@@ -105,6 +136,7 @@ export interface IGProfileState {
   feeds: FeedItem[];
   reels: ReelItem[];
   tagged: TaggedItem[];
+  post: IGPostState;
 }
 
 export interface WorkspaceState {
@@ -112,7 +144,13 @@ export interface WorkspaceState {
   profiles: IGProfileState[];
 }
 
-export type CropTargetType = 'avatar' | 'highlight' | 'feed' | 'reel' | 'tagged';
+export type CropTargetType =
+  | 'avatar'
+  | 'highlight'
+  | 'feed'
+  | 'reel'
+  | 'tagged'
+  | 'post';
 
 export interface CropRequest {
   targetType: CropTargetType;
@@ -124,7 +162,8 @@ export type DriveAssetCategory =
   | 'Highlights'
   | 'Feeds'
   | 'Reels'
-  | 'Tagged';
+  | 'Tagged'
+  | 'Posts';
 
 export type DriveFolderName = DriveAssetCategory | 'Backups';
 

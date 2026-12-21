@@ -2,16 +2,22 @@
 
 import React, { useMemo, useState } from 'react';
 import { Copy, Download, Eye, Check } from 'lucide-react';
-import type { IGProfileState, PreviewTab } from '@/types/profile';
-import { buildStandaloneHtmlString, type EmbedBuildOptions } from '@/lib/embed-builder';
+import type { IGProfileState, PreviewTab, StudioMode } from '@/types/profile';
+import {
+  buildStandaloneHtmlString,
+  buildStandalonePostHtmlString,
+  type EmbedBuildOptions,
+} from '@/lib/embed-builder';
 import InfoTooltip from '@/components/InfoTooltip';
 
 interface EmbedHtmlEditorProps {
+  studioMode: StudioMode;
   profileState: IGProfileState;
   onOpenPreview: (htmlCode: string) => void;
 }
 
 export default function EmbedHtmlEditor({
+  studioMode,
   profileState,
   onOpenPreview,
 }: EmbedHtmlEditorProps) {
@@ -23,8 +29,11 @@ export default function EmbedHtmlEditor({
   const [copied, setCopied] = useState(false);
 
   const embedCode = useMemo(
-    () => buildStandaloneHtmlString(profileState, options),
-    [profileState, options]
+    () =>
+      studioMode === 'post'
+        ? buildStandalonePostHtmlString(profileState, { frameStyle: options.frameStyle })
+        : buildStandaloneHtmlString(profileState, options),
+    [studioMode, profileState, options]
   );
 
   const codeSizeKb = useMemo(
@@ -46,7 +55,8 @@ export default function EmbedHtmlEditor({
     const cleanHandle = (profileState.profile.username || 'narrative')
       .replace(/[^a-z0-9]/gi, '_')
       .toLowerCase();
-    const fileName = `ig_embed_${cleanHandle}.html`;
+    const prefix = studioMode === 'post' ? 'ig_post_embed' : 'ig_embed';
+    const fileName = `${prefix}_${cleanHandle}.html`;
     const blob = new Blob([embedCode], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -61,22 +71,26 @@ export default function EmbedHtmlEditor({
   return (
     <div className="space-y-5">
       {/* Options Header */}
-      <div className="space-y-3.5 pb-4 border-b border-slate-100">
+      <div className="space-y-3.5 pb-4 border-b border-black/[0.06]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-semibold text-[#1C1C1E]">
               Widget Embed Google Sites / Blog
             </h3>
             <InfoTooltip text="Cara pasang: 1) Salin kode HTML → 2) Di Google Sites pilih Insert > Embed → 3) Pilih tab Embed code & tempel → 4) Klik Next lalu Insert." />
           </div>
-          <span className="font-mono text-xs text-slate-500 tabular-nums">
+          <span className="font-mono text-xs text-[#8E8E93] tabular-nums">
             ~{codeSizeKb.toLocaleString('id-ID')} KB
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div
+          className={`grid grid-cols-1 gap-3 ${
+            studioMode === 'post' ? 'sm:grid-cols-1' : 'sm:grid-cols-3'
+          }`}
+        >
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
               Gaya Bingkai
             </label>
             <select
@@ -87,52 +101,56 @@ export default function EmbedHtmlEditor({
                   frameStyle: e.target.value as 'phone' | 'card',
                 }))
               }
-              className="w-full px-3 py-2.5 text-xs font-medium bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-blue-600"
+              className="w-full px-3.5 py-2.5 text-xs font-medium bg-[#F2F2F7]/75 border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:bg-white focus:outline-none focus:border-[#007AFF] transition-colors"
             >
               <option value="phone">Bingkai Ponsel Lengkap</option>
               <option value="card">Kartu Bersih (Tanpa Bezel)</option>
             </select>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Tinggi Widget
-            </label>
-            <select
-              value={options.heightMode}
-              onChange={(e) =>
-                setOptions((prev) => ({
-                  ...prev,
-                  heightMode: e.target.value as 'auto' | '720' | '790',
-                }))
-              }
-              className="w-full px-3 py-2.5 text-xs font-medium bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-blue-600"
-            >
-              <option value="auto">Otomatis</option>
-              <option value="720">720px (Scroll)</option>
-              <option value="790">790px (Penuh)</option>
-            </select>
-          </div>
+          {studioMode === 'profile' && (
+            <>
+              <div>
+                <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
+                  Tinggi Widget
+                </label>
+                <select
+                  value={options.heightMode}
+                  onChange={(e) =>
+                    setOptions((prev) => ({
+                      ...prev,
+                      heightMode: e.target.value as 'auto' | '720' | '790',
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 text-xs font-medium bg-[#F2F2F7]/75 border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:bg-white focus:outline-none focus:border-[#007AFF] transition-colors"
+                >
+                  <option value="auto">Otomatis</option>
+                  <option value="720">720px (Scroll)</option>
+                  <option value="790">790px (Penuh)</option>
+                </select>
+              </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Tab Awal
-            </label>
-            <select
-              value={options.defaultTab}
-              onChange={(e) =>
-                setOptions((prev) => ({
-                  ...prev,
-                  defaultTab: e.target.value as PreviewTab,
-                }))
-              }
-              className="w-full px-3 py-2.5 text-xs font-medium bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-blue-600"
-            >
-              <option value="feeds">Tab Feeds</option>
-              <option value="reels">Tab Reels</option>
-              <option value="tagged">Tab Tagged</option>
-            </select>
-          </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
+                  Tab Awal
+                </label>
+                <select
+                  value={options.defaultTab}
+                  onChange={(e) =>
+                    setOptions((prev) => ({
+                      ...prev,
+                      defaultTab: e.target.value as PreviewTab,
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 text-xs font-medium bg-[#F2F2F7]/75 border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:bg-white focus:outline-none focus:border-[#007AFF] transition-colors"
+                >
+                  <option value="feeds">Tab Feeds</option>
+                  <option value="reels">Tab Reels</option>
+                  <option value="tagged">Tab Tagged</option>
+                </select>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -143,15 +161,15 @@ export default function EmbedHtmlEditor({
             <button
               type="button"
               onClick={handleCopy}
-              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-full transition-colors"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-white" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Disalin' : 'Copy HTML'}</span>
             </button>
             <button
               type="button"
               onClick={handleDownloadHtml}
-              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1C1C1E] bg-[#F2F2F7] hover:bg-[#E5E5EA] rounded-full transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download .HTML</span>
@@ -161,7 +179,7 @@ export default function EmbedHtmlEditor({
           <button
             type="button"
             onClick={() => onOpenPreview(embedCode)}
-            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors"
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-full transition-colors"
           >
             <Eye className="w-3.5 h-3.5" />
             <span>Uji Interaktif</span>
@@ -173,7 +191,7 @@ export default function EmbedHtmlEditor({
           rows={8}
           value={embedCode}
           onClick={(e) => e.currentTarget.select()}
-          className="w-full p-3.5 font-mono text-[11px] bg-slate-900 text-slate-200 rounded-xl border border-slate-800 leading-relaxed focus:outline-none"
+          className="w-full p-3.5 font-mono text-[11px] bg-[#1C1C1E] text-[#F2F2F7] rounded-2xl border border-black/15 leading-relaxed focus:outline-none"
         />
       </div>
     </div>

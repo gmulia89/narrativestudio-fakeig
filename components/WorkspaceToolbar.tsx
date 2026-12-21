@@ -3,28 +3,27 @@
 import React from 'react';
 import {
   Plus,
-  Copy,
-  Trash2,
   Sun,
   Moon,
   RotateCcw,
   Camera,
   Image as ImageIcon,
-  Users,
+  ChevronDown,
+  BookmarkCheck,
 } from 'lucide-react';
 import type { IGProfileState, ProfileTheme } from '@/types/profile';
 import type { ExportImageFormat } from '@/lib/render-export';
+import { createSolidPlaceholderDataUrl, isValidImageSrc } from '@/lib/defaults';
 
 interface WorkspaceToolbarProps {
   profiles: IGProfileState[];
-  activeProfileId: string;
+  activeProfile: IGProfileState;
   profileTheme: ProfileTheme;
   isRendering: ExportImageFormat | null;
   saveStatusText: string;
-  onSelectProfile: (id: string) => void;
+  onOpenProfileBank: () => void;
   onCreateNewProfile: () => void;
-  onDuplicateProfile: () => void;
-  onRequestDeleteProfile: () => void;
+  onOpenSaveTab: () => void;
   onChangeTheme: (theme: ProfileTheme) => void;
   onRequestReset: () => void;
   onExportImage: (format: ExportImageFormat) => void;
@@ -32,117 +31,107 @@ interface WorkspaceToolbarProps {
 
 export default function WorkspaceToolbar({
   profiles,
-  activeProfileId,
+  activeProfile,
   profileTheme,
   isRendering,
   saveStatusText,
-  onSelectProfile,
+  onOpenProfileBank,
   onCreateNewProfile,
-  onDuplicateProfile,
-  onRequestDeleteProfile,
+  onOpenSaveTab,
   onChangeTheme,
   onRequestReset,
   onExportImage,
 }: WorkspaceToolbarProps) {
+  const avatarSrc = isValidImageSrc(activeProfile.profile.avatar)
+    ? activeProfile.profile.avatar
+    : createSolidPlaceholderDataUrl(96, 96, '#CBD5E1');
+  const handle = activeProfile.profile.username
+    ? `@${activeProfile.profile.username}`
+    : '@profil';
+
   return (
-    <div className="bg-white border-b border-slate-200">
+    <div className="bg-white/95 border-b border-black/[0.06]">
       <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-        {/* Left: Multi-Profile Switcher */}
-        <div className="flex items-center gap-1.5 flex-1 min-w-0 lg:flex-initial">
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 min-h-[40px] flex-1 min-w-0 sm:flex-initial">
-            <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <select
-              aria-label="Pilih Profil Aktif"
-              value={activeProfileId}
-              onChange={(e) => {
-                if (e.target.value === '__ADD_NEW__') {
-                  onCreateNewProfile();
-                } else {
-                  onSelectProfile(e.target.value);
-                }
-              }}
-              className="bg-transparent text-xs font-semibold text-slate-900 focus:outline-none pr-1 w-full sm:max-w-[210px] truncate cursor-pointer"
-            >
-              {profiles.map((p, idx) => {
-                const handle = p.profile.username ? `@${p.profile.username}` : `@profil_${idx + 1}`;
-                const disp = p.profile.displayName ? ` (${p.profile.displayName})` : '';
-                return (
-                  <option key={p.id} value={p.id}>
-                    {idx + 1}. {handle}
-                    {disp}
-                  </option>
-                );
-              })}
-              <option value="__ADD_NEW__">+ Buat Profil Baru...</option>
-            </select>
-          </div>
+        {/* Left: Clean Shared Profile Bank Pill + Quick Actions */}
+        <div className="flex items-center gap-2 flex-1 min-w-0 lg:flex-initial">
+          <button
+            type="button"
+            onClick={onOpenProfileBank}
+            className="min-h-[42px] flex items-center gap-2.5 pl-1.5 pr-3 py-1 bg-[#F2F2F7] hover:bg-[#E5E5EA] rounded-2xl transition-colors min-w-0 max-w-full sm:max-w-[280px] cursor-pointer"
+            title="Buka Bank Profil Bersama"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={avatarSrc}
+              alt={handle}
+              referrerPolicy="no-referrer"
+              className="w-7 h-7 rounded-full object-cover border border-black/10 shrink-0 bg-white"
+            />
+            <div className="min-w-0 text-left flex-1">
+              <div className="text-xs font-semibold text-[#1C1C1E] truncate leading-tight">
+                {handle}
+              </div>
+              <div className="text-[10px] text-[#636366] truncate leading-tight tabular-nums">
+                {profiles.length} profil tersimpan
+              </div>
+            </div>
+            <ChevronDown className="w-3.5 h-3.5 text-[#8E8E93] shrink-0" />
+          </button>
 
           <button
             type="button"
             onClick={onCreateNewProfile}
-            className="min-h-[40px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-            title="Buat lembar kerja profil baru"
+            className="min-h-[40px] inline-flex items-center gap-1 px-3 text-xs font-semibold text-[#1C1C1E] bg-[#F2F2F7] hover:bg-[#E5E5EA] rounded-full transition-colors whitespace-nowrap shrink-0"
+            title="Buat profil karakter baru"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 text-[#007AFF]" />
             <span className="hidden sm:inline">Baru</span>
           </button>
 
           <button
             type="button"
-            onClick={onDuplicateProfile}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-600 hover:text-slate-900 bg-white border border-slate-200 sm:border-transparent hover:bg-slate-100 rounded-xl transition-colors shrink-0"
-            title="Duplikat profil aktif"
-            aria-label="Duplikat profil aktif"
+            onClick={onOpenSaveTab}
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-3 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-full transition-colors whitespace-nowrap shrink-0"
+            title="Simpan atau cadangkan ke JSON & Google Drive"
           >
-            <Copy className="w-3.5 h-3.5" />
+            <BookmarkCheck className="w-3.5 h-3.5 text-[#007AFF]" />
+            <span className="hidden sm:inline">Simpan</span>
           </button>
 
-          {profiles.length > 1 && (
-            <button
-              type="button"
-              onClick={onRequestDeleteProfile}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center text-rose-600 hover:bg-rose-50 bg-white border border-slate-200 sm:border-transparent rounded-xl transition-colors shrink-0"
-              title="Hapus profil aktif"
-              aria-label="Hapus profil aktif"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          <span className="hidden xl:inline-flex items-center text-xs text-slate-500 pl-2 border-l border-slate-200">
+          <span className="hidden xl:inline-flex items-center text-xs text-[#8E8E93] pl-2 border-l border-black/[0.08]">
             {saveStatusText}
           </span>
         </div>
 
-        {/* Right: Desktop Controls (Mobile quick actions live in Export Sheet to keep mobile clean) */}
+        {/* Right: Desktop Controls */}
         <div className="hidden lg:flex items-center gap-2 shrink-0">
           <div
-            className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200"
+            className="flex items-center bg-[#767680]/[0.12] p-[3px] rounded-[11px]"
             role="group"
             aria-label="Tema Layar Ponsel"
           >
             <button
               type="button"
               onClick={() => onChangeTheme('light')}
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1 rounded-[8px] text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 profileTheme === 'light'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-[#636366] hover:text-[#1C1C1E]'
               }`}
             >
-              <Sun className="w-3.5 h-3.5 text-amber-500" />
+              <Sun className="w-3.5 h-3.5 text-[#FF9500]" />
               <span>IG Light</span>
             </button>
             <button
               type="button"
               onClick={() => onChangeTheme('dark')}
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1 rounded-[8px] text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 profileTheme === 'dark'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-[#636366] hover:text-[#1C1C1E]'
               }`}
             >
-              <Moon className="w-3.5 h-3.5 text-indigo-600" />
+              <Moon className="w-3.5 h-3.5 text-[#5856D6]" />
               <span>IG Dark</span>
             </button>
           </div>
@@ -150,7 +139,7 @@ export default function WorkspaceToolbar({
           <button
             type="button"
             onClick={onRequestReset}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#636366] hover:text-[#1C1C1E] bg-[#F2F2F7] hover:bg-[#E5E5EA] rounded-full transition-colors whitespace-nowrap shrink-0"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset</span>
@@ -161,7 +150,7 @@ export default function WorkspaceToolbar({
               type="button"
               disabled={isRendering !== null}
               onClick={() => onExportImage('png')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-55 rounded-full transition-colors whitespace-nowrap shrink-0 shadow-[0_1px_2px_rgba(0,122,255,0.28)]"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>{isRendering === 'png' ? 'Merender...' : 'Export PNG'}</span>
@@ -170,9 +159,9 @@ export default function WorkspaceToolbar({
               type="button"
               disabled={isRendering !== null}
               onClick={() => onExportImage('jpg')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#1C1C1E] bg-[#F2F2F7] hover:bg-[#E5E5EA] disabled:opacity-55 rounded-full transition-colors whitespace-nowrap shrink-0"
             >
-              <ImageIcon className="w-3.5 h-3.5 text-slate-700" />
+              <ImageIcon className="w-3.5 h-3.5 text-[#3C3C43]" />
               <span>{isRendering === 'jpg' ? 'Merender...' : 'Export JPG'}</span>
             </button>
           </div>

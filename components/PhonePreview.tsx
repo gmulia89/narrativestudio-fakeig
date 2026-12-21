@@ -4,6 +4,12 @@ import React, { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import type { IGProfileState, PreviewTab } from '@/types/profile';
 import {
+  IgBackIcon,
+  IgMoreIcon,
+  PhoneBottomOsBar,
+  PhoneStatusBar,
+} from '@/components/PhoneOsChrome';
+import {
   createSolidPlaceholderDataUrl,
   formatBioToHtml,
   formatCleanIGLink,
@@ -84,8 +90,7 @@ export default function PhonePreview({
     avatarInnerPadding = '2.5px';
   }
 
-  const barsCount = Math.min(4, Math.max(1, profileState.phone.signalBars || 4));
-  const battLevel = Math.min(100, Math.max(5, profileState.phone.batteryLevel || 88));
+  const osStyle = profileState.phone.osStyle === 'android' ? 'android' : 'ios';
   const notifCnt = (profileState.phone.notifCount || '').trim();
 
   const hlCount = Math.min(4, Math.max(1, profileState.highlightsConfig.count || 4));
@@ -119,11 +124,11 @@ export default function PhonePreview({
   return (
     <div className="flex flex-col items-center w-full">
       {/* Subtle Live Preview Utility Strip */}
-      <div className="w-full max-w-[375px] mb-2.5 flex items-center justify-between bg-white px-3.5 py-2 rounded-xl border border-slate-200 text-xs">
-        <span className="text-slate-600 truncate">
-          Ketuk atau klik area pratinjau untuk langsung mengedit
+      <div className="w-full max-w-[375px] mb-2.5 flex items-center justify-between bg-white/95 px-3.5 py-2 rounded-2xl border border-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-xs">
+        <span className="text-[#3C3C43] truncate">
+          Ketuk area pratinjau untuk langsung mengedit
         </span>
-        <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0 ml-2">
+        <span className="font-mono text-[11px] text-[#8E8E93] tabular-nums shrink-0 ml-2">
           {scrollPos}px
         </span>
       </div>
@@ -138,83 +143,23 @@ export default function PhonePreview({
             color: fgHex,
             borderColor: borderHex,
           }}
-          className={`w-full max-w-[375px] h-[min(790px,calc(100dvh-13.5rem))] lg:h-[790px] rounded-2xl border overflow-hidden relative flex flex-col select-none shadow-xs ${phoneFontClass}`}
+          className={`w-full max-w-[375px] h-[min(790px,calc(100dvh-13.5rem))] lg:h-[790px] rounded-[26px] border overflow-hidden relative flex flex-col select-none shadow-[0_4px_20px_rgba(0,0,0,0.06)] ${phoneFontClass}`}
         >
           {/* 1. PHONE STATUS BAR (Hover/Tap -> Tampilan) */}
           <div
             role="button"
             tabIndex={0}
-            aria-label="Edit Status Bar"
+            aria-label="Edit Status Bar & Gaya OS"
             onClick={() => onEditSection('statusbar')}
             onKeyDown={(e) => handleKeyActivate(e, 'statusbar')}
-            style={{ backgroundColor: bgHex, color: fgHex }}
-            className="h-11 px-4 sm:px-6 flex items-center justify-between shrink-0 z-20 relative group cursor-pointer focus:outline-none"
+            className="shrink-0 z-20 relative group cursor-pointer focus:outline-none"
           >
             <HoverEditOverlay label="Edit Status Bar" />
-
-            <div className="text-[14px] font-semibold tracking-tight leading-none">
-              {profileState.phone.time || '09:41'}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {/* Cellular Signal Bars */}
-              <div className="flex items-end gap-[2px] h-3">
-                {['6px', '8px', '10px', '12px'].map((h, i) => (
-                  <span
-                    key={h}
-                    style={{
-                      width: '3px',
-                      height: h,
-                      backgroundColor: fgHex,
-                      opacity: i < barsCount ? 1 : 0.25,
-                      borderRadius: '1px',
-                      display: 'inline-block',
-                    }}
-                  />
-                ))}
-              </div>
-
-              {/* WiFi / 5G / 4G */}
-              <div className="flex items-center">
-                {profileState.phone.wifiMode === 'wifi' ? (
-                  <svg className="w-4 h-3.5" viewBox="0 0 24 24" fill={fgHex}>
-                    <path d="M12 4.5C7 4.5 2.73 7.11 0 11c1.69 1.69 3.21 3.22 4.5 4.5 1.93-2.42 4.58-3.8 7.5-3.8s5.57 1.38 7.5 3.8c1.29-1.28 2.81-2.81 4.5-4.5-2.73-3.89-7-6.5-12-6.5zM12 14.2c-2.07 0-3.95.96-5.25 2.55L12 22l5.25-5.25c-1.3-1.59-3.18-2.55-5.25-2.55z" />
-                  </svg>
-                ) : (
-                  <span className="text-[10px] font-bold tracking-tighter leading-none">
-                    {profileState.phone.wifiMode === '5g' ? '5G' : '4G'}
-                  </span>
-                )}
-              </div>
-
-              {/* Battery */}
-              <div className="flex items-center gap-[2px]">
-                <div
-                  style={{ border: '1.5px solid currentColor' }}
-                  className="relative w-[24px] h-[12px] rounded-[3.5px] p-[1.5px] flex items-center"
-                >
-                  <div
-                    style={{ width: `${battLevel}%`, backgroundColor: fgHex }}
-                    className="h-full rounded-[1.5px]"
-                  />
-                  {profileState.phone.showBatteryPercent && (
-                    <span
-                      style={{
-                        color: isDark ? '#000000' : '#ffffff',
-                        textShadow: isDark ? '0 0 2px #ffffff' : '0 0 2px #000000',
-                      }}
-                      className="absolute inset-0 flex items-center justify-center text-[8px] font-extrabold leading-none"
-                    >
-                      {battLevel}
-                    </span>
-                  )}
-                </div>
-                <div
-                  style={{ backgroundColor: 'currentColor', opacity: 0.6 }}
-                  className="w-[1.5px] h-1 rounded-r-full"
-                />
-              </div>
-            </div>
+            <PhoneStatusBar
+              phone={profileState.phone}
+              bgHex={bgHex}
+              fgHex={fgHex}
+            />
           </div>
 
           {/* 2. INSTAGRAM TOP NAV BAR (Hover/Tap -> Profil) */}
@@ -230,15 +175,7 @@ export default function PhonePreview({
             <HoverEditOverlay label="Edit Profil" />
 
             <div className="flex items-center gap-3 min-w-0">
-              <svg
-                className="w-6 h-6 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                viewBox="0 0 24 24"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-              </svg>
+              <IgBackIcon osStyle={osStyle} />
               <div className="flex items-center gap-1 truncate min-w-0">
                 <span className="font-bold text-[16px] tracking-tight truncate">
                   {profileState.profile.username || 'memoryofwind'}
@@ -259,6 +196,8 @@ export default function PhonePreview({
             <div className="flex items-center gap-4 shrink-0">
               <div className="relative">
                 <svg
+                  width="22"
+                  height="22"
                   className="w-[22px] h-[22px]"
                   fill="none"
                   stroke="currentColor"
@@ -288,11 +227,7 @@ export default function PhonePreview({
                   </span>
                 )}
               </div>
-              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                <circle cx="5" cy="12" r="1.75" />
-                <circle cx="12" cy="12" r="1.75" />
-                <circle cx="19" cy="12" r="1.75" />
-              </svg>
+              <IgMoreIcon osStyle={osStyle} />
             </div>
           </div>
 
@@ -941,7 +876,7 @@ export default function PhonePreview({
             </div>
           </div>
 
-          {/* 4. INSTAGRAM BOTTOM NAV BAR */}
+          {/* 4. INSTAGRAM BOTTOM NAV BAR + OS SYSTEM BAR */}
           <div
             style={{
               backgroundColor: bgHex,
@@ -952,49 +887,61 @@ export default function PhonePreview({
           >
             <div className="h-11 px-6 flex items-center justify-between">
               <svg
-                className="w-6 h-6"
+                width="23"
+                height="23"
+                className="w-[23px] h-[23px]"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="1.9"
+                strokeWidth="1.95"
                 viewBox="0 0 24 24"
               >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5z"
+                  d="M3 10.2 12 3l9 7.2V20a1 1 0 0 1-1 1h-5.2v-6.2H9.2V21H4a1 1 0 0 1-1-1v-9.8Z"
                 />
               </svg>
               <svg
-                className="w-6 h-6"
+                width="23"
+                height="23"
+                className="w-[23px] h-[23px]"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2.5"
+                strokeWidth="2.35"
+                strokeLinecap="round"
                 viewBox="0 0 24 24"
               >
                 <circle cx="11" cy="11" r="7" />
                 <line x1="20" y1="20" x2="16.2" y2="16.2" />
               </svg>
               <svg
-                className="w-6 h-6"
+                width="23"
+                height="23"
+                className="w-[23px] h-[23px]"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="1.9"
+                strokeWidth="1.95"
+                strokeLinecap="round"
                 viewBox="0 0 24 24"
               >
-                <rect x="3" y="3" width="18" height="18" rx="5" />
+                <rect x="3" y="3" width="18" height="18" rx="5.2" />
                 <line x1="12" y1="8" x2="12" y2="16" />
                 <line x1="8" y1="12" x2="16" y2="12" />
               </svg>
               <svg
-                className="w-6 h-6"
+                width="23"
+                height="23"
+                className="w-[23px] h-[23px]"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.9"
                 viewBox="0 0 24 24"
               >
-                <rect x="3" y="3" width="18" height="18" rx="4" />
-                <line x1="3" y1="8" x2="21" y2="8" />
-                <polygon points="10 11.5 15 14.5 10 17.5 10 11.5" fill="currentColor" />
+                <rect x="3" y="3" width="18" height="18" rx="4.5" />
+                <line x1="3" y1="8.2" x2="21" y2="8.2" />
+                <line x1="8.5" y1="3" x2="10.8" y2="8.2" />
+                <line x1="14.2" y1="3" x2="16.5" y2="8.2" />
+                <polygon points="10.2 11.5 15.2 14.5 10.2 17.5 10.2 11.5" fill="currentColor" />
               </svg>
               <div
                 style={{
@@ -1011,6 +958,23 @@ export default function PhonePreview({
                   className="w-full h-full rounded-full object-cover block"
                 />
               </div>
+            </div>
+
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Edit Bar Navigasi Ponsel"
+              onClick={() => onEditSection('statusbar')}
+              onKeyDown={(e) => handleKeyActivate(e, 'statusbar')}
+              className="relative group cursor-pointer focus:outline-none"
+            >
+              <HoverEditOverlay label="Edit Gaya OS" />
+              <PhoneBottomOsBar
+                phone={profileState.phone}
+                bgHex={bgHex}
+                fgHex={fgHex}
+                borderHex={borderHex}
+              />
             </div>
           </div>
         </div>

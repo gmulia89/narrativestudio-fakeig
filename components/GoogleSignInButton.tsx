@@ -22,19 +22,19 @@ export default function GoogleSignInButton({
   if (user && hasToken) {
     return (
       <div className="flex items-center gap-2 shrink-0">
-        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600 pr-1">
-          <HardDrive className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <span className="max-w-[160px] truncate font-medium text-slate-800">
+        <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#636366] pr-1">
+          <HardDrive className="w-3.5 h-3.5 text-[#34C759] shrink-0" />
+          <span className="max-w-[160px] truncate font-medium text-[#1C1C1E]">
             {user.displayName || user.email}
           </span>
         </div>
         <button
           type="button"
           onClick={onSignOut}
-          className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-colors whitespace-nowrap shrink-0"
+          className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#1C1C1E] bg-[#F2F2F7] hover:bg-[#E5E5EA] rounded-full transition-colors whitespace-nowrap shrink-0"
           title="Keluar dari akun Google"
         >
-          <LogOut className="w-3.5 h-3.5 text-slate-500" />
+          <LogOut className="w-3.5 h-3.5 text-[#636366]" />
           <span>Keluar</span>
         </button>
       </div>
@@ -46,7 +46,7 @@ export default function GoogleSignInButton({
       type="button"
       onClick={onSignIn}
       disabled={isSigningIn}
-      className="gsi-material-button !h-10 !px-3 sm:!px-3.5 !rounded-xl shrink-0"
+      className="gsi-material-button !h-[38px] !px-3 sm:!px-3.5 !rounded-full shrink-0"
       aria-label="Sign in with Google"
     >
       <span className="w-4 h-4 shrink-0 block">

@@ -1,14 +1,18 @@
 'use client';
 
 import React from 'react';
+import { Smartphone } from 'lucide-react';
 import type {
+  AndroidNavStyle,
   FontClass,
   IGProfileState,
+  PhoneOsStyle,
   ProfileTheme,
   WifiMode,
 } from '@/types/profile';
 import { FONT_OPTIONS } from '@/lib/defaults';
 import InfoTooltip from '@/components/InfoTooltip';
+import CupertinoSwitch from '@/components/CupertinoSwitch';
 
 interface PhoneAppearanceEditorProps {
   profileState: IGProfileState;
@@ -24,13 +28,111 @@ export default function PhoneAppearanceEditor({
   onUpdatePhone,
 }: PhoneAppearanceEditorProps) {
   const { phone } = profileState;
+  const osStyle: PhoneOsStyle = phone.osStyle === 'android' ? 'android' : 'ios';
+  const androidNavStyle: AndroidNavStyle =
+    phone.androidNavStyle === 'gesture' ? 'gesture' : 'buttons';
 
   return (
     <div className="space-y-6">
-      {/* Typography & Screen Theme */}
-      <div className="pb-6 border-b border-slate-100 space-y-4">
+      {/* 1. Gaya Sistem Operasi (iOS vs Android) & Bar Bawah */}
+      <div className="pb-6 border-b border-black/[0.06] space-y-4">
         <div className="flex items-center gap-1.5">
-          <h3 className="text-sm font-semibold text-slate-900">
+          <Smartphone className="w-4 h-4 text-[#007AFF] shrink-0" />
+          <h3 className="text-sm font-semibold text-[#1C1C1E]">
+            Gaya Sistem Operasi Ponsel
+          </h3>
+          <InfoTooltip text="Ganti tampilan status bar, ikon navigasi Instagram, dan bar navigasi bawah antara iPhone (iOS) dan Android." />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+          <div>
+            <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
+              Tampilan Layar HP
+            </label>
+            <div
+              className="grid grid-cols-2 bg-[#767680]/[0.12] p-[3px] rounded-[11px]"
+              role="radiogroup"
+              aria-label="Pilih OS Layar HP"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={osStyle === 'ios'}
+                onClick={() => onUpdatePhone({ osStyle: 'ios' })}
+                className={`min-h-[38px] px-3 py-1.5 rounded-[8px] text-xs font-semibold transition-all ${
+                  osStyle === 'ios'
+                    ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                    : 'text-[#636366] hover:text-[#1C1C1E]'
+                }`}
+              >
+                iOS (iPhone)
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={osStyle === 'android'}
+                onClick={() => onUpdatePhone({ osStyle: 'android' })}
+                className={`min-h-[38px] px-3 py-1.5 rounded-[8px] text-xs font-semibold transition-all ${
+                  osStyle === 'android'
+                    ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                    : 'text-[#636366] hover:text-[#1C1C1E]'
+                }`}
+              >
+                Android
+              </button>
+            </div>
+          </div>
+
+          {osStyle === 'android' ? (
+            <div>
+              <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
+                Bar Navigasi Bawah Android
+              </label>
+              <div
+                className="grid grid-cols-2 bg-[#767680]/[0.12] p-[3px] rounded-[11px]"
+                role="radiogroup"
+                aria-label="Gaya Navigasi Android"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={androidNavStyle === 'buttons'}
+                  onClick={() => onUpdatePhone({ androidNavStyle: 'buttons' })}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-[8px] text-xs font-semibold transition-all ${
+                    androidNavStyle === 'buttons'
+                      ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                      : 'text-[#636366] hover:text-[#1C1C1E]'
+                  }`}
+                >
+                  3 Tombol
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={androidNavStyle === 'gesture'}
+                  onClick={() => onUpdatePhone({ androidNavStyle: 'gesture' })}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-[8px] text-xs font-semibold transition-all ${
+                    androidNavStyle === 'gesture'
+                      ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                      : 'text-[#636366] hover:text-[#1C1C1E]'
+                  }`}
+                >
+                  Gesture Bar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3 rounded-2xl bg-[#F2F2F7]/80 border border-black/[0.05] text-xs text-[#636366] leading-relaxed">
+              Menggunakan ikon SF Status Bar presisi, tombol kembali iOS, dan Home Indicator di bagian bawah layar.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 2. Tipografi & Tema Layar */}
+      <div className="pb-6 border-b border-black/[0.06] space-y-4">
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-sm font-semibold text-[#1C1C1E]">
             Tipografi &amp; Tema Layar
           </h3>
           <InfoTooltip text="Atur jenis huruf dan mode terang/gelap untuk tampilan layar Instagram." />
@@ -38,13 +140,13 @@ export default function PhoneAppearanceEditor({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
               Font UI Instagram
             </label>
             <select
               value={profileState.fontClass}
               onChange={(e) => onUpdateFont(e.target.value as FontClass)}
-              className="w-full px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-blue-600"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F2F2F7]/75 border border-black/[0.08] rounded-xl text-[#1C1C1E] font-medium focus:bg-white focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/15 transition-colors"
             >
               {FONT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -55,13 +157,13 @@ export default function PhoneAppearanceEditor({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
               Mode Warna Profil IG
             </label>
             <select
               value={profileState.profileTheme}
               onChange={(e) => onUpdateTheme(e.target.value as ProfileTheme)}
-              className="w-full px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-blue-600"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F2F2F7]/75 border border-black/[0.08] rounded-xl text-[#1C1C1E] font-medium focus:bg-white focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/15 transition-colors"
             >
               <option value="light">Light Mode (Putih Bersih)</option>
               <option value="dark">Dark Mode (Hitam Elegan)</option>
@@ -70,10 +172,10 @@ export default function PhoneAppearanceEditor({
         </div>
       </div>
 
-      {/* Status Bar Controls */}
-      <div className="pb-6 border-b border-slate-100 space-y-4">
+      {/* 3. Status Bar Controls */}
+      <div className="pb-6 border-b border-black/[0.06] space-y-4">
         <div className="flex items-center gap-1.5">
-          <h3 className="text-sm font-semibold text-slate-900">
+          <h3 className="text-sm font-semibold text-[#1C1C1E]">
             Status Bar Ponsel
           </h3>
           <InfoTooltip text="Atur jam, sinyal seluler, ikon Wi-Fi/5G/4G, dan tingkat baterai di bagian atas layar." />
@@ -81,7 +183,7 @@ export default function PhoneAppearanceEditor({
 
         <div className="grid grid-cols-2 gap-3.5">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
               Jam HP
             </label>
             <input
@@ -89,12 +191,12 @@ export default function PhoneAppearanceEditor({
               value={phone.time}
               onChange={(e) => onUpdatePhone({ time: e.target.value })}
               placeholder="09:41"
-              className="w-full px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 tabular-nums focus:outline-none focus:border-blue-600"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F2F2F7]/75 border border-black/[0.08] rounded-xl text-[#1C1C1E] tabular-nums focus:bg-white focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/15 transition-colors"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
               Sinyal Seluler
             </label>
             <select
@@ -102,7 +204,7 @@ export default function PhoneAppearanceEditor({
               onChange={(e) =>
                 onUpdatePhone({ signalBars: parseInt(e.target.value, 10) || 4 })
               }
-              className="w-full px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-blue-600"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F2F2F7]/75 border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:bg-white focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/15 transition-colors"
             >
               <option value={4}>4 Bar</option>
               <option value={3}>3 Bar</option>
@@ -112,13 +214,13 @@ export default function PhoneAppearanceEditor({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
               Jaringan
             </label>
             <select
               value={phone.wifiMode}
               onChange={(e) => onUpdatePhone({ wifiMode: e.target.value as WifiMode })}
-              className="w-full px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-blue-600"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F2F2F7]/75 border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:bg-white focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/15 transition-colors"
             >
               <option value="wifi">Wi-Fi</option>
               <option value="5g">5G</option>
@@ -128,8 +230,8 @@ export default function PhoneAppearanceEditor({
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold text-slate-700">Baterai</label>
-              <span className="text-xs font-mono font-semibold text-slate-700 tabular-nums">
+              <label className="text-xs font-semibold text-[#3C3C43]">Baterai</label>
+              <span className="text-xs font-mono font-semibold text-[#007AFF] tabular-nums">
                 {phone.batteryLevel}%
               </span>
             </div>
@@ -141,48 +243,47 @@ export default function PhoneAppearanceEditor({
               onChange={(e) =>
                 onUpdatePhone({ batteryLevel: parseInt(e.target.value, 10) || 88 })
               }
-              className="w-full accent-slate-900 cursor-pointer mt-2.5"
+              className="w-full accent-[#007AFF] cursor-pointer mt-2.5"
             />
           </div>
         </div>
 
-        <label className="inline-flex items-center gap-2.5 min-h-[36px] cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={phone.showBatteryPercent}
-            onChange={(e) => onUpdatePhone({ showBatteryPercent: e.target.checked })}
-            className="w-4 h-4 rounded border-slate-300 text-blue-600"
-          />
-          <span className="text-xs font-medium text-slate-700">
-            Tampilkan angka persen di dalam ikon baterai
+        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#F2F2F7]/75 border border-black/[0.05]">
+          <span className="text-xs font-medium text-[#1C1C1E]">
+            Tampilkan angka persen pada ikon baterai
           </span>
-        </label>
+          <CupertinoSwitch
+            checked={phone.showBatteryPercent}
+            onChange={(checked) => onUpdatePhone({ showBatteryPercent: checked })}
+            ariaLabel="Tampilkan persentase baterai"
+          />
+        </div>
       </div>
 
-      {/* Notifications */}
+      {/* 4. Notifications */}
       <div className="space-y-3.5">
         <div className="flex items-center gap-1.5">
-          <h3 className="text-sm font-semibold text-slate-900">
+          <h3 className="text-sm font-semibold text-[#1C1C1E]">
             Notifikasi Lonceng
           </h3>
           <InfoTooltip text="Tampilkan titik merah atau angka notifikasi di ikon lonceng kanan atas IG." />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-center">
-          <label className="inline-flex items-center gap-2.5 min-h-[36px] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={phone.bellBadge}
-              onChange={(e) => onUpdatePhone({ bellBadge: e.target.checked })}
-              className="w-4 h-4 rounded border-slate-300 text-rose-600"
-            />
-            <span className="text-xs font-semibold text-slate-700">
+          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#F2F2F7]/75 border border-black/[0.05]">
+            <span className="text-xs font-semibold text-[#1C1C1E]">
               Aktifkan badge merah
             </span>
-          </label>
+            <CupertinoSwitch
+              checked={phone.bellBadge}
+              onChange={(checked) => onUpdatePhone({ bellBadge: checked })}
+              ariaLabel="Aktifkan badge merah"
+              accentColor="rose"
+            />
+          </div>
 
           <div>
-            <label className="flex items-center gap-1 text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="flex items-center gap-1 text-xs font-semibold text-[#3C3C43] mb-1.5">
               <span>Angka Badge</span>
               <InfoTooltip text="Kosongkan jika hanya ingin titik merah tanpa angka." />
             </label>
@@ -191,7 +292,7 @@ export default function PhoneAppearanceEditor({
               value={phone.notifCount}
               onChange={(e) => onUpdatePhone({ notifCount: e.target.value })}
               placeholder="3"
-              className="w-full px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 tabular-nums focus:outline-none focus:border-blue-600"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F2F2F7]/75 border border-black/[0.08] rounded-xl text-[#1C1C1E] tabular-nums focus:bg-white focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/15 transition-colors"
             />
           </div>
         </div>
