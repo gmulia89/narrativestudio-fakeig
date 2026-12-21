@@ -10,6 +10,7 @@ import {
   Square,
   RectangleVertical,
   FolderOpen,
+  GripVertical,
 } from 'lucide-react';
 import type {
   FeedItem,
@@ -18,6 +19,7 @@ import type {
   PostAspectRatio,
 } from '@/types/profile';
 import { MAX_MEDIA_ITEMS } from '@/lib/defaults';
+import { usePointerReorder } from '@/lib/usePointerReorder';
 import InfoTooltip from '@/components/InfoTooltip';
 import CupertinoSwitch from '@/components/CupertinoSwitch';
 
@@ -28,6 +30,7 @@ interface FeedsEditorProps {
   onRemoveFeed: (idx: number) => void;
   onSetFeedCount: (count: number) => void;
   onUpdateFeed: (idx: number, patch: Partial<FeedItem>) => void;
+  onReorderFeeds: (fromIndex: number, toIndex: number) => void;
   onChangeGridRatio: (ratio: PostAspectRatio) => void;
   onToggleGlobalViews: (show: boolean) => void;
   onToggleAutoSyncPosts: (sync: boolean) => void;
@@ -43,6 +46,7 @@ export default function FeedsEditor({
   onRemoveFeed,
   onSetFeedCount,
   onUpdateFeed,
+  onReorderFeeds,
   onChangeGridRatio,
   onToggleGlobalViews,
   onToggleAutoSyncPosts,
@@ -51,6 +55,11 @@ export default function FeedsEditor({
   onOpenDrivePicker,
 }: FeedsEditorProps) {
   const { feeds, feedGridRatio, showFeedViews, autoSyncPosts } = profileState;
+  const { dragIndex, hoverIndex, startDrag } = usePointerReorder({
+    groupId: 'editor-feeds',
+    enabled: feeds.length > 1,
+    onReorder: onReorderFeeds,
+  });
 
   return (
     <div className="space-y-5">
@@ -176,17 +185,52 @@ export default function FeedsEditor({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {feeds.map((item, idx) => (
-            <div
-              key={item.id}
-              className="p-3.5 rounded-2xl border border-black/[0.06] bg-[#F2F2F7]/45 flex flex-col gap-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#1C1C1E] tabular-nums">
-                  Feed #{idx + 1} · {item.aspectRatio}
-                </span>
-                <div className="flex items-center gap-1.5">
+        <div className="space-y-2.5">
+          {feeds.length > 1 && (
+            <p className="text-[11px] text-[#636366] flex items-center gap-1.5">
+              <GripVertical className="w-3.5 h-3.5 text-[#8E8E93] shrink-0" />
+              <span>
+                Seret ikon pegangan di kiri atas kartu untuk mengatur ulang urutan Feeds.
+              </span>
+            </p>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {feeds.map((item, idx) => {
+              const isDragged = dragIndex === idx;
+              const isDropTarget =
+                dragIndex !== null && hoverIndex === idx && hoverIndex !== dragIndex;
+
+              return (
+                <div
+                  key={item.id}
+                  data-reorder-group="editor-feeds"
+                  data-reorder-index={idx}
+                  className={`p-3.5 rounded-2xl border flex flex-col gap-3 transition-all duration-150 ${
+                    isDragged
+                      ? 'opacity-50 scale-[0.98] border-[#007AFF] border-dashed bg-[#007AFF]/5'
+                      : isDropTarget
+                      ? 'border-[#007AFF] ring-2 ring-[#007AFF]/25 bg-[#007AFF]/[0.04]'
+                      : 'border-black/[0.06] bg-[#F2F2F7]/45'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {feeds.length > 1 && (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => startDrag(idx, e)}
+                          aria-label={`Geser Feed #${idx + 1}`}
+                          title="Seret untuk mengatur ulang posisi"
+                          className="min-w-[32px] min-h-[32px] -ml-1 flex items-center justify-center rounded-lg text-[#8E8E93] hover:text-[#1C1C1E] hover:bg-black/[0.05] cursor-grab active:cursor-grabbing touch-none select-none shrink-0"
+                        >
+                          <GripVertical className="w-4 h-4" />
+                        </button>
+                      )}
+                      <span className="text-xs font-semibold text-[#1C1C1E] tabular-nums truncate">
+                        Feed #{idx + 1} · {item.aspectRatio}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => onUpdateFeed(idx, { pinned: !item.pinned })}
@@ -280,7 +324,9 @@ export default function FeedsEditor({
                 </div>
               </div>
             </div>
-          ))}
+            );
+            })}
+          </div>
         </div>
       )}
     </div>

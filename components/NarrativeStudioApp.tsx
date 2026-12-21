@@ -41,6 +41,7 @@ import {
   normalizeProfileObject,
   parseImportedJsonToProfiles,
   PLAIN_COLORS,
+  reorderArray,
   WORKSPACE_STORAGE_KEY,
 } from '@/lib/defaults';
 import { dataUrlToBlob, encodeCanvasToWebp } from '@/lib/webp';
@@ -164,8 +165,9 @@ export default function NarrativeStudioApp() {
   // Embed live preview modal
   const [embedPreviewHtml, setEmbedPreviewHtml] = useState<string | null>(null);
 
-  // Ref for smooth scrolling to Highlights when clicked in preview
+  // Ref for smooth scrolling to Highlights or Viewer Avatar when clicked in preview
   const highlightsSectionRef = useRef<HTMLDivElement | null>(null);
+  const viewerSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Confirmations
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
@@ -314,6 +316,16 @@ export default function NarrativeStudioApp() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
+      if (section === 'viewer_avatar') {
+        setActiveCategory('profil');
+        setTimeout(() => {
+          viewerSectionRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
+        }, 180);
+        return;
+      }
       if (section === 'highlights') {
         setActiveCategory('profil');
         setTimeout(() => {
@@ -328,6 +340,16 @@ export default function NarrativeStudioApp() {
       setContentSubTab(section);
       updateActiveProfile((p) => ({ ...p, activePreviewTab: section }));
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [updateActiveProfile]
+  );
+
+  const handleReorderFeeds = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      updateActiveProfile((p) => ({
+        ...p,
+        feeds: reorderArray(p.feeds, fromIndex, toIndex),
+      }));
     },
     [updateActiveProfile]
   );
@@ -473,6 +495,17 @@ export default function NarrativeStudioApp() {
               ...prev.profile,
               avatar: dataUrl,
               avatarDriveFileId: driveFileId,
+            },
+          };
+        }
+        if (targetType === 'viewer_avatar') {
+          return {
+            ...prev,
+            profile: {
+              ...prev.profile,
+              viewerAvatar: dataUrl,
+              viewerAvatarDriveFileId: driveFileId,
+              viewerProfileId: undefined,
             },
           };
         }
@@ -859,6 +892,18 @@ export default function NarrativeStudioApp() {
             } catch {}
           }
 
+          if (
+            prof.profile.viewerAvatarDriveFileId &&
+            !prof.profile.viewerAvatar.startsWith('data:image/webp')
+          ) {
+            try {
+              prof.profile.viewerAvatar = await fetchDriveAssetAsDataUrl(
+                driveTokenForHydration,
+                prof.profile.viewerAvatarDriveFileId
+              );
+            } catch {}
+          }
+
           for (const hl of prof.highlightsConfig.items) {
             if (hl.driveFileId && !hl.img.startsWith('data:image/webp')) {
               try {
@@ -1036,6 +1081,22 @@ export default function NarrativeStudioApp() {
           'Photo Profile'
         );
         nextProfile.profile.avatarDriveFileId = up.fileId;
+        uploadedCount++;
+      }
+
+      if (
+        !nextProfile.profile.viewerAvatarDriveFileId &&
+        nextProfile.profile.viewerAvatar &&
+        !nextProfile.profile.viewerAvatar.startsWith('data:image/svg+xml')
+      ) {
+        const blob = await ensureWebpBlob(nextProfile.profile.viewerAvatar);
+        const up = await uploadWebpAssetToDrive(
+          token,
+          blob,
+          `${handle}_viewer_avatar.webp`,
+          'Photo Profile'
+        );
+        nextProfile.profile.viewerAvatarDriveFileId = up.fileId;
         uploadedCount++;
       }
 
@@ -1405,7 +1466,9 @@ export default function NarrativeStudioApp() {
                   <div className="space-y-6">
                     <ProfileBioEditor
                       profileState={activeProfile}
+                      allProfiles={workspace.profiles}
                       isGoogleConnected={isGoogleConnected}
+                      viewerSectionRef={viewerSectionRef}
                       onUpdateProfile={(patch) =>
                         updateActiveProfile((p) => ({
                           ...p,
@@ -1433,6 +1496,39 @@ export default function NarrativeStudioApp() {
                             ...p.profile,
                             avatar: createSolidPlaceholderDataUrl(240, 240, '#CBD5E1'),
                             avatarDriveFileId: undefined,
+                          },
+                        }))
+                      }
+                      onTriggerViewerAvatarUpload={() =>
+                        triggerCropUpload('viewer_avatar', 0)
+                      }
+                      onOpenViewerAvatarDrivePicker={() =>
+                        openDriveAssetPicker('viewer_avatar', 0)
+                      }
+                      onSelectViewerProfile={(sourceProfile) =>
+                        updateActiveProfile((p) => ({
+                          ...p,
+                          profile: {
+                            ...p.profile,
+                            viewerAvatar: sourceProfile.profile.avatar,
+                            viewerAvatarDriveFileId:
+                              sourceProfile.profile.avatarDriveFileId,
+                            viewerProfileId: sourceProfile.id,
+                          },
+                        }))
+                      }
+                      onResetViewerAvatar={() =>
+                        updateActiveProfile((p) => ({
+                          ...p,
+                          profile: {
+                            ...p.profile,
+                            viewerAvatar: createSolidPlaceholderDataUrl(
+                              240,
+                              240,
+                              '#CBD5E1'
+                            ),
+                            viewerAvatarDriveFileId: undefined,
+                            viewerProfileId: undefined,
                           },
                         }))
                       }
@@ -1675,6 +1771,7 @@ export default function NarrativeStudioApp() {
                             ),
                           }))
                         }
+                        onReorderFeeds={handleReorderFeeds}
                         onChangeGridRatio={(ratio) =>
                           updateActiveProfile((p) => ({
                             ...p,
@@ -1967,6 +2064,7 @@ export default function NarrativeStudioApp() {
                 updateActiveProfile((p) => ({ ...p, activePreviewTab: tab }))
               }
               onEditSection={handleEditFromPreview}
+              onReorderFeeds={handleReorderFeeds}
             />
           ) : (
             <PostPreview

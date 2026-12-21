@@ -156,6 +156,9 @@ export function buildStandaloneHtmlString(
   const validAvatar = isValidImageSrc(appState.profile.avatar)
     ? appState.profile.avatar
     : createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
+  const validViewerAvatar = isValidImageSrc(appState.profile.viewerAvatar)
+    ? appState.profile.viewerAvatar
+    : createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
 
   const storyGradientCss =
     'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)';
@@ -316,7 +319,7 @@ export function buildStandaloneHtmlString(
         <svg style="width:23px;height:23px;" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5.2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
         <svg style="width:23px;height:23px;" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4.5"/><line x1="3" y1="8.2" x2="21" y2="8.2"/><line x1="8.5" y1="3" x2="10.8" y2="8.2"/><line x1="14.2" y1="3" x2="16.5" y2="8.2"/><polygon points="10.2 11.5 15.2 14.5 10.2 17.5 10.2 11.5" fill="currentColor"/></svg>
         <div style="width:24px;height:24px;border-radius:999px;overflow:hidden;border:1.5px solid ${fgHex};">
-          <img src="${validAvatar}" alt="Profile" style="width:100%;height:100%;object-fit:cover;display:block;">
+          <img src="${validViewerAvatar}" alt="Profile" style="width:100%;height:100%;object-fit:cover;display:block;">
         </div>
       </div>
       ${buildEmbedOsBottomBarHtml(appState.phone, bgHex, fgHex, borderHex)}

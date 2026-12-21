@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Upload, RotateCcw, BadgeCheck, FolderOpen } from 'lucide-react';
+import { Upload, RotateCcw, BadgeCheck, FolderOpen, Users } from 'lucide-react';
 import type {
   FollowStatus,
   IGProfileState,
@@ -13,27 +13,46 @@ import CupertinoSwitch from '@/components/CupertinoSwitch';
 
 interface ProfileBioEditorProps {
   profileState: IGProfileState;
+  allProfiles: IGProfileState[];
   isGoogleConnected: boolean;
+  viewerSectionRef?: React.RefObject<HTMLDivElement | null>;
   onUpdateProfile: (patch: Partial<IGProfileState['profile']>) => void;
   onToggleAutoSyncPosts: (checked: boolean) => void;
   onTriggerAvatarUpload: () => void;
   onOpenAvatarDrivePicker: () => void;
   onResetAvatar: () => void;
+  onTriggerViewerAvatarUpload: () => void;
+  onOpenViewerAvatarDrivePicker: () => void;
+  onSelectViewerProfile: (sourceProfile: IGProfileState) => void;
+  onResetViewerAvatar: () => void;
 }
 
 export default function ProfileBioEditor({
   profileState,
+  allProfiles,
   isGoogleConnected,
+  viewerSectionRef,
   onUpdateProfile,
   onToggleAutoSyncPosts,
   onTriggerAvatarUpload,
   onOpenAvatarDrivePicker,
   onResetAvatar,
+  onTriggerViewerAvatarUpload,
+  onOpenViewerAvatarDrivePicker,
+  onSelectViewerProfile,
+  onResetViewerAvatar,
 }: ProfileBioEditorProps) {
   const { profile } = profileState;
   const validAvatar = isValidImageSrc(profile.avatar)
     ? profile.avatar
     : createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
+  const validViewerAvatar = isValidImageSrc(profile.viewerAvatar)
+    ? profile.viewerAvatar
+    : createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
+
+  const selectedViewerSource = profile.viewerProfileId
+    ? allProfiles.find((item) => item.id === profile.viewerProfileId)
+    : undefined;
 
   const ringStyle: React.CSSProperties =
     profile.storyRing === 'story'
@@ -173,6 +192,112 @@ export default function ProfileBioEditor({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Bottom-Right Viewer Account Avatar */}
+      <div
+        ref={viewerSectionRef}
+        className="scroll-mt-20 p-4 rounded-2xl bg-[#F2F2F7]/75 border border-black/[0.05] space-y-3"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-white shadow-xs bg-[#CBD5E1] shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={validViewerAvatar}
+                alt="Foto Kanan Bawah"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1E]">
+                <span>Foto Kanan Bawah (Pemilik Akun)</span>
+                <InfoTooltip text="Foto profil kecil di pojok kanan bawah bilah navigasi Instagram. Default polos sampai Anda memilih foto atau profil." />
+              </div>
+              <p className="text-[11px] text-[#636366] truncate mt-0.5">
+                {selectedViewerSource
+                  ? `Menggunakan profil @${selectedViewerSource.profile.username || 'tanpa_nama'}`
+                  : profile.viewerAvatar && !profile.viewerAvatar.startsWith('data:image/svg+xml')
+                  ? 'Foto kustom terpasang'
+                  : 'Default polos · Upload atau pilih profil di bawah'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onTriggerViewerAvatarUpload}
+              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-xl transition-colors whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Upload</span>
+            </button>
+            {isGoogleConnected && (
+              <button
+                type="button"
+                onClick={onOpenViewerAvatarDrivePicker}
+                className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-xl transition-colors whitespace-nowrap"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>Drive</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onResetViewerAvatar}
+              className="min-h-[38px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#636366] bg-white hover:bg-[#E5E5EA] border border-black/[0.06] rounded-xl transition-colors whitespace-nowrap"
+              title="Kembalikan ke avatar polos"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Polos</span>
+            </button>
+          </div>
+        </div>
+
+        {allProfiles.length > 0 && (
+          <div className="pt-2.5 border-t border-black/[0.06] space-y-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#636366]">
+              <Users className="w-3.5 h-3.5 text-[#007AFF]" />
+              <span>Atau pilih dari Bank Profil tersimpan:</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {allProfiles.map((bankProf) => {
+                const isSelected = profile.viewerProfileId === bankProf.id;
+                const thumb = isValidImageSrc(bankProf.profile.avatar)
+                  ? bankProf.profile.avatar
+                  : createSolidPlaceholderDataUrl(100, 100, '#CBD5E1');
+                const handleLabel = bankProf.profile.username
+                  ? `@${bankProf.profile.username}`
+                  : bankProf.profile.displayName || 'Profil';
+
+                return (
+                  <button
+                    key={bankProf.id}
+                    type="button"
+                    onClick={() => onSelectViewerProfile(bankProf)}
+                    className={`min-h-[34px] max-w-[170px] inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-semibold transition-all ${
+                      isSelected
+                        ? 'bg-[#007AFF] text-white shadow-xs'
+                        : 'bg-white text-[#1C1C1E] border border-black/[0.08] hover:bg-[#E5E5EA]/70'
+                    }`}
+                    title={`Gunakan foto profil ${handleLabel}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={thumb}
+                      alt={handleLabel}
+                      referrerPolicy="no-referrer"
+                      className="w-5 h-5 rounded-full object-cover shrink-0 bg-[#CBD5E1]"
+                    />
+                    <span className="truncate">{handleLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Follower Stats & Follow Status */}

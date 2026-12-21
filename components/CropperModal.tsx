@@ -28,7 +28,7 @@ function getCanvasSizeForTarget(
   targetType: CropTargetType | null,
   postRatio: PostAspectRatio
 ): { w: number; h: number } {
-  if (targetType === 'avatar' || targetType === 'highlight') {
+  if (targetType === 'avatar' || targetType === 'viewer_avatar' || targetType === 'highlight') {
     return { w: 280, h: 280 };
   }
   if (targetType === 'reel') {
@@ -65,7 +65,8 @@ export default function CropperModal({
 
   const canSwitchRatio =
     targetType === 'feed' || targetType === 'tagged' || targetType === 'post';
-  const isCircularGuide = targetType === 'avatar' || targetType === 'highlight';
+  const isCircularGuide =
+    targetType === 'avatar' || targetType === 'viewer_avatar' || targetType === 'highlight';
 
   const drawCanvas = useCallback(() => {
     const canvas = canvasRef.current;
@@ -184,6 +185,8 @@ export default function CropperModal({
   const titleText =
     targetType === 'avatar'
       ? 'Potong Foto Profil (1:1)'
+      : targetType === 'viewer_avatar'
+      ? 'Potong Foto Kanan Bawah (1:1)'
       : targetType === 'highlight'
       ? 'Potong Foto Highlight (1:1)'
       : targetType === 'reel'

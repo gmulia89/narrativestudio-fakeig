@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Pencil } from 'lucide-react';
+import { Pencil, ArrowUpDown, Check } from 'lucide-react';
 import type { IGProfileState, PreviewTab } from '@/types/profile';
 import {
   IgBackIcon,
@@ -16,10 +16,12 @@ import {
   getPhoneFontClassName,
   isValidImageSrc,
 } from '@/lib/defaults';
+import { usePointerReorder } from '@/lib/usePointerReorder';
 
 export type PreviewEditSection =
   | 'statusbar'
   | 'profile'
+  | 'viewer_avatar'
   | 'highlights'
   | 'feeds'
   | 'reels'
@@ -32,6 +34,7 @@ interface PhonePreviewProps {
   scrollContentRef: React.RefObject<HTMLDivElement | null>;
   onSwitchPreviewTab: (tab: PreviewTab) => void;
   onEditSection: (section: PreviewEditSection) => void;
+  onReorderFeeds: (fromIndex: number, toIndex: number) => void;
 }
 
 function HoverEditOverlay({ label }: { label: string }) {
@@ -55,8 +58,21 @@ export default function PhonePreview({
   scrollContentRef,
   onSwitchPreviewTab,
   onEditSection,
+  onReorderFeeds,
 }: PhonePreviewProps) {
   const [scrollPos, setScrollPos] = useState(0);
+  const [isReorderingFeeds, setIsReorderingFeeds] = useState(false);
+
+  const reorderActive =
+    isReorderingFeeds &&
+    profileState.activePreviewTab === 'feeds' &&
+    profileState.feeds.length > 1;
+
+  const { dragIndex, hoverIndex, startDrag } = usePointerReorder({
+    groupId: 'preview-feeds',
+    enabled: reorderActive,
+    onReorder: onReorderFeeds,
+  });
 
   const isDark = profileState.profileTheme === 'dark';
   const bgHex = isDark ? '#000000' : '#ffffff';
@@ -74,6 +90,9 @@ export default function PhonePreview({
 
   const validAvatar = isValidImageSrc(profileState.profile.avatar)
     ? profileState.profile.avatar
+    : createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
+  const validViewerAvatar = isValidImageSrc(profileState.profile.viewerAvatar)
+    ? profileState.profile.viewerAvatar
     : createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
 
   const ringMode = profileState.profile.storyRing;
@@ -124,13 +143,40 @@ export default function PhonePreview({
   return (
     <div className="flex flex-col items-center w-full">
       {/* Subtle Live Preview Utility Strip */}
-      <div className="w-full max-w-[375px] mb-2.5 flex items-center justify-between bg-white/95 px-3.5 py-2 rounded-2xl border border-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-xs">
+      <div className="w-full max-w-[375px] mb-2.5 flex items-center justify-between gap-2 bg-white/95 px-3.5 py-2 rounded-2xl border border-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-xs">
         <span className="text-[#3C3C43] truncate">
-          Ketuk area pratinjau untuk langsung mengedit
+          {reorderActive
+            ? 'Seret foto di grid untuk tukar urutan'
+            : 'Ketuk area pratinjau untuk langsung mengedit'}
         </span>
-        <span className="font-mono text-[11px] text-[#8E8E93] tabular-nums shrink-0 ml-2">
-          {scrollPos}px
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {profileState.activePreviewTab === 'feeds' && profileState.feeds.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setIsReorderingFeeds((v) => !v)}
+              className={`min-h-[28px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                reorderActive
+                  ? 'bg-[#007AFF] text-white'
+                  : 'bg-[#F2F2F7] text-[#007AFF] hover:bg-[#E5E5EA]'
+              }`}
+            >
+              {reorderActive ? (
+                <>
+                  <Check className="w-3 h-3" />
+                  <span>Selesai</span>
+                </>
+              ) : (
+                <>
+                  <ArrowUpDown className="w-3 h-3" />
+                  <span>Atur Urutan</span>
+                </>
+              )}
+            </button>
+          )}
+          <span className="font-mono text-[11px] text-[#8E8E93] tabular-nums">
+            {scrollPos}px
+          </span>
+        </div>
       </div>
 
       {/* Clean Thin-Bordered Frameless Screen Card */}
@@ -614,14 +660,24 @@ export default function PhonePreview({
 
               {/* CONTENT GRID SECTION (Hover/Tap -> Konten Feeds/Reels/Tagged) */}
               <div
-                role="button"
-                tabIndex={0}
-                aria-label={activeContentLabel}
-                onClick={() => onEditSection(profileState.activePreviewTab)}
-                onKeyDown={(e) => handleKeyActivate(e, profileState.activePreviewTab)}
-                className="relative group cursor-pointer min-h-[240px] focus:outline-none"
+                role={reorderActive ? undefined : 'button'}
+                tabIndex={reorderActive ? undefined : 0}
+                aria-label={reorderActive ? 'Atur Urutan Feeds' : activeContentLabel}
+                onClick={
+                  reorderActive
+                    ? undefined
+                    : () => onEditSection(profileState.activePreviewTab)
+                }
+                onKeyDown={
+                  reorderActive
+                    ? undefined
+                    : (e) => handleKeyActivate(e, profileState.activePreviewTab)
+                }
+                className={`relative min-h-[240px] focus:outline-none ${
+                  reorderActive ? '' : 'group cursor-pointer'
+                }`}
               >
-                <HoverEditOverlay label={activeContentLabel} />
+                {!reorderActive && <HoverEditOverlay label={activeContentLabel} />}
 
                 {/* GRID: FEEDS */}
                 {profileState.activePreviewTab === 'feeds' && (
@@ -658,20 +714,50 @@ export default function PhonePreview({
                           profileState.showFeedViews !== false &&
                           item.showViews !== false &&
                           item.views.trim() !== '';
+                        const isDragged = reorderActive && dragIndex === idx;
+                        const isDropTarget =
+                          reorderActive &&
+                          dragIndex !== null &&
+                          hoverIndex === idx &&
+                          hoverIndex !== dragIndex;
 
                         return (
                           <div
                             key={item.id}
+                            data-reorder-group="preview-feeds"
+                            data-reorder-index={idx}
+                            onPointerDown={
+                              reorderActive ? (e) => startDrag(idx, e) : undefined
+                            }
                             style={{ backgroundColor: '#e2e8f0' }}
-                            className={`relative ${feedAspectClass} overflow-hidden`}
+                            className={`relative ${feedAspectClass} overflow-hidden transition-all duration-150 ${
+                              reorderActive
+                                ? 'touch-none select-none cursor-grab active:cursor-grabbing'
+                                : ''
+                            } ${
+                              isDragged
+                                ? 'opacity-50 scale-[0.94] ring-2 ring-[#007AFF] z-20'
+                                : isDropTarget
+                                ? 'ring-2 ring-[#007AFF] scale-[1.03] z-20'
+                                : ''
+                            }`}
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={item.img}
                               alt={`Feed ${idx + 1}`}
                               referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover block"
+                              draggable={false}
+                              className="w-full h-full object-cover block pointer-events-none"
                             />
+                            {reorderActive && (
+                              <div
+                                data-export-ignore="true"
+                                className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-bold tabular-nums pointer-events-none"
+                              >
+                                {idx + 1}
+                              </div>
+                            )}
                             <div className="absolute top-1.5 right-1.5">
                               {item.pinned ? (
                                 <svg
@@ -943,21 +1029,28 @@ export default function PhonePreview({
                 <line x1="14.2" y1="3" x2="16.5" y2="8.2" />
                 <polygon points="10.2 11.5 15.2 14.5 10.2 17.5 10.2 11.5" fill="currentColor" />
               </svg>
-              <div
+              <button
+                type="button"
+                aria-label="Edit Foto Kanan Bawah"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditSection('viewer_avatar');
+                }}
                 style={{
                   backgroundColor: '#cbd5e1',
                   border: '1.5px solid currentColor',
                 }}
-                className="w-6 h-6 rounded-full overflow-hidden shrink-0"
+                className="w-6 h-6 rounded-full overflow-hidden shrink-0 cursor-pointer hover:ring-2 hover:ring-[#007AFF]/70 transition-shadow focus:outline-none"
+                title="Klik untuk ganti foto kanan bawah"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={validAvatar}
+                  src={validViewerAvatar}
                   alt="Nav Profile"
                   referrerPolicy="no-referrer"
                   className="w-full h-full rounded-full object-cover block"
                 />
-              </div>
+              </button>
             </div>
 
             <div

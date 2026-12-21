@@ -34,6 +34,7 @@ export function mapCropTargetToDriveCategory(
 ): DriveAssetCategory {
   switch (targetType) {
     case 'avatar':
+    case 'viewer_avatar':
       return 'Photo Profile';
     case 'highlight':
       return 'Highlights';

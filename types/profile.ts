@@ -106,6 +106,9 @@ export interface ProfileIdentity {
   storyRing: StoryRingMode;
   avatar: string;
   avatarDriveFileId?: string;
+  viewerAvatar: string;
+  viewerAvatarDriveFileId?: string;
+  viewerProfileId?: string;
   postsCount: string;
   followersCount: string;
   followingCount: string;
@@ -146,6 +149,7 @@ export interface WorkspaceState {
 
 export type CropTargetType =
   | 'avatar'
+  | 'viewer_avatar'
   | 'highlight'
   | 'feed'
   | 'reel'

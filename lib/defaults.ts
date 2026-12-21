@@ -291,6 +291,7 @@ export function getDefaultProfileState(): IGProfileState {
       category: 'Author',
       storyRing: 'story',
       avatar: defaultAvatar,
+      viewerAvatar: createSolidPlaceholderDataUrl(240, 240, '#CBD5E1'),
       postsCount: '3',
       followersCount: '48.5K',
       followingCount: '124',
@@ -384,6 +385,7 @@ export function getBlankProfileState(profileNumber: number): IGProfileState {
       category: '',
       storyRing: 'none',
       avatar: blankAvatar,
+      viewerAvatar: createSolidPlaceholderDataUrl(240, 240, '#CBD5E1'),
       postsCount: '3',
       followersCount: '1,240',
       followingCount: '310',
@@ -418,6 +420,9 @@ export function normalizeProfileObject(raw: Partial<IGProfileState> | Record<str
 
   const avatar = isValidImageSrc(rawProfile.avatar)
     ? rawProfile.avatar
+    : createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
+  const viewerAvatar = isValidImageSrc(rawProfile.viewerAvatar)
+    ? rawProfile.viewerAvatar
     : createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
 
   const rawHlItems = Array.isArray(rawHlConfig.items) ? rawHlConfig.items : [];
@@ -575,6 +580,15 @@ export function normalizeProfileObject(raw: Partial<IGProfileState> | Record<str
       avatarDriveFileId:
         typeof rawProfile.avatarDriveFileId === 'string'
           ? rawProfile.avatarDriveFileId
+          : undefined,
+      viewerAvatar,
+      viewerAvatarDriveFileId:
+        typeof rawProfile.viewerAvatarDriveFileId === 'string'
+          ? rawProfile.viewerAvatarDriveFileId
+          : undefined,
+      viewerProfileId:
+        typeof rawProfile.viewerProfileId === 'string'
+          ? rawProfile.viewerProfileId
           : undefined,
       postsCount:
         typeof rawProfile.postsCount === 'string'
@@ -870,4 +884,20 @@ export function getFontFamilyCssRule(fontClass: FontClass): string {
     'font-playfair': "'Playfair Display', serif",
   };
   return map[fontClass] || map['font-inter'];
+}
+
+export function reorderArray<T>(list: T[], fromIndex: number, toIndex: number): T[] {
+  if (
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= list.length ||
+    toIndex >= list.length
+  ) {
+    return list;
+  }
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
 }
