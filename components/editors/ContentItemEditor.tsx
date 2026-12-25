@@ -62,6 +62,7 @@ interface ContentItemEditorProps {
   onTriggerUploadSlide: (slideIdx: number) => void;
   onOpenDrivePickerSlide: (slideIdx: number) => void;
   onOpenEmbedPreview: (html: string) => void;
+  hideTabBar?: boolean;
 }
 
 const KIND_OPTIONS: { id: ContentKind; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -110,6 +111,7 @@ export default function ContentItemEditor({
   onTriggerUploadSlide,
   onOpenDrivePickerSlide,
   onOpenEmbedPreview,
+  hideTabBar = false,
 }: ContentItemEditorProps) {
   const photos = content.photos || [];
   const safeSlideIdx =
@@ -147,45 +149,47 @@ export default function ContentItemEditor({
 
   return (
     <div className="space-y-5">
-      {/* Segmented Sub-tabs */}
-      <div
-        className="grid grid-cols-2 sm:grid-cols-4 bg-[#767680]/[0.12] p-[3px] rounded-[11px] gap-0.5"
-        role="tablist"
-        aria-label="Tab Editor Konten"
-      >
-        {(
-          [
-            { id: 'media', label: 'Konten & Slide', icon: ImageIcon },
-            { id: 'details', label: 'Detail & Aksi', icon: MessageSquareText },
-            { id: 'appearance', label: 'Tampilan & OS', icon: Palette },
-            { id: 'embed', label: 'Embed HTML', icon: Code2 },
-          ] as {
-            id: ContentEditorTab;
-            label: string;
-            icon: React.ComponentType<{ className?: string }>;
-          }[]
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => onChangeTab(tab.id)}
-              className={`min-h-[38px] px-2.5 py-1.5 rounded-[8.5px] text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
-                active
-                  ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                  : 'text-[#636366] hover:text-[#1C1C1E]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Segmented Sub-tabs (hidden when unified top underline tab bar is rendered by parent) */}
+      {!hideTabBar && (
+        <div
+          className="grid grid-cols-2 sm:grid-cols-4 bg-[#767680]/[0.12] p-[3px] rounded-[11px] gap-0.5"
+          role="tablist"
+          aria-label="Tab Editor Konten"
+        >
+          {(
+            [
+              { id: 'media', label: 'Konten & Slide', icon: ImageIcon },
+              { id: 'details', label: 'Detail & Aksi', icon: MessageSquareText },
+              { id: 'appearance', label: 'Tampilan & OS', icon: Palette },
+              { id: 'embed', label: 'Embed HTML', icon: Code2 },
+            ] as {
+              id: ContentEditorTab;
+              label: string;
+              icon: React.ComponentType<{ className?: string }>;
+            }[]
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onChangeTab(tab.id)}
+                className={`min-h-[38px] px-2.5 py-1.5 rounded-[8.5px] text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  active
+                    ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                    : 'text-[#636366] hover:text-[#1C1C1E]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* TAB 1: MEDIA & SLIDE */}
       {activeTab === 'media' && (
@@ -193,10 +197,10 @@ export default function ContentItemEditor({
           {/* Category / Kind Switcher */}
           <div className="space-y-2 pb-4 border-b border-black/[0.06]">
             <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-semibold text-[#1C1C1E]">
+              <label className="text-[13px] font-semibold text-[#1C1C1E]">
                 Penempatan di Fake Profile
               </label>
-              <span className="text-[11px] font-medium text-[#007AFF]">
+              <span className="text-xs font-medium text-[#007AFF]">
                 Auto-sync grid {kindLabel}
               </span>
             </div>

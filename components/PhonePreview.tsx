@@ -64,14 +64,19 @@ export default function PhonePreview({
   onReorderFeeds,
   onSelectContentItem,
 }: PhonePreviewProps) {
-  const [scrollPos, setScrollPos] = useState(0);
   const [isReorderingFeeds, setIsReorderingFeeds] = useState(false);
 
   const feedItems = getContentsByKind(profileState, 'feed');
   const reelItems = getContentsByKind(profileState, 'reel');
   const taggedItems = getContentsByKind(profileState, 'tagged');
 
+  const isPrivateProfile = profileState.profile.followStatus === 'private';
+  const isRequestedProfile = profileState.profile.followStatus === 'requested';
+  const isLockedPrivate = isPrivateProfile || isRequestedProfile;
+  const isFollowingProfile = profileState.profile.followStatus === 'following';
+
   const reorderActive =
+    !isLockedPrivate &&
     isReorderingFeeds &&
     profileState.activePreviewTab === 'feeds' &&
     feedItems.length > 1;
@@ -158,7 +163,9 @@ export default function PhonePreview({
             : 'Ketuk area pratinjau untuk langsung mengedit'}
         </span>
         <div className="flex items-center gap-2 shrink-0">
-          {profileState.activePreviewTab === 'feeds' && feedItems.length > 1 && (
+          {!isLockedPrivate &&
+            profileState.activePreviewTab === 'feeds' &&
+            feedItems.length > 1 && (
             <button
               type="button"
               onClick={() => setIsReorderingFeeds((v) => !v)}
@@ -181,9 +188,6 @@ export default function PhonePreview({
               )}
             </button>
           )}
-          <span className="font-mono text-[11px] text-[#8E8E93] tabular-nums">
-            {scrollPos}px
-          </span>
         </div>
       </div>
 
@@ -200,21 +204,23 @@ export default function PhonePreview({
           className={`w-full max-w-[375px] h-[min(790px,calc(100dvh-13.5rem))] lg:h-[790px] rounded-[26px] border overflow-hidden relative flex flex-col select-none shadow-[0_4px_20px_rgba(0,0,0,0.06)] ${phoneFontClass}`}
         >
           {/* 1. PHONE STATUS BAR (Hover/Tap -> Tampilan) */}
-          <div
-            role="button"
-            tabIndex={0}
-            aria-label="Edit Status Bar & Gaya OS"
-            onClick={() => onEditSection('statusbar')}
-            onKeyDown={(e) => handleKeyActivate(e, 'statusbar')}
-            className="shrink-0 z-20 relative group cursor-pointer focus:outline-none"
-          >
-            <HoverEditOverlay label="Edit Status Bar" />
-            <PhoneStatusBar
-              phone={profileState.phone}
-              bgHex={bgHex}
-              fgHex={fgHex}
-            />
-          </div>
+          {profileState.phone.osStyle !== 'none' && (
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Edit Status Bar & Gaya OS"
+              onClick={() => onEditSection('statusbar')}
+              onKeyDown={(e) => handleKeyActivate(e, 'statusbar')}
+              className="shrink-0 z-20 relative group cursor-pointer focus:outline-none"
+            >
+              <HoverEditOverlay label="Edit Status Bar" />
+              <PhoneStatusBar
+                phone={profileState.phone}
+                bgHex={bgHex}
+                fgHex={fgHex}
+              />
+            </div>
+          )}
 
           {/* 2. INSTAGRAM TOP NAV BAR (Hover/Tap -> Profil) */}
           <div
@@ -288,7 +294,6 @@ export default function PhonePreview({
           {/* 3. SCROLLABLE INSTAGRAM BODY */}
           <div
             ref={scrollContainerRef}
-            onScroll={(e) => setScrollPos(Math.round(e.currentTarget.scrollTop))}
             className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar relative"
           >
             <div ref={scrollContentRef} className="pb-4 w-full min-w-0">
@@ -432,13 +437,14 @@ export default function PhonePreview({
                 <div className="px-3.5 sm:px-4 pt-3.5 pb-2 flex items-center gap-1.5 text-[13px] font-semibold">
                   <div
                     style={
-                      profileState.profile.followStatus === 'follow'
+                      profileState.profile.followStatus === 'follow' ||
+                      isPrivateProfile
                         ? { backgroundColor: '#0095F6', color: '#ffffff' }
                         : { backgroundColor: secBtnBg, color: secBtnFg }
                     }
                     className="flex-1 h-[32px] rounded-lg flex items-center justify-center gap-1"
                   >
-                    {profileState.profile.followStatus === 'following' ? (
+                    {isFollowingProfile ? (
                       <>
                         <span>Following</span>
                         <svg
@@ -455,47 +461,51 @@ export default function PhonePreview({
                           />
                         </svg>
                       </>
-                    ) : profileState.profile.followStatus === 'requested' ? (
+                    ) : isRequestedProfile ? (
                       <span>Requested</span>
                     ) : (
                       <span>Follow</span>
                     )}
                   </div>
 
-                  <div
-                    style={{ backgroundColor: secBtnBg, color: secBtnFg }}
-                    className="flex-1 h-[32px] rounded-lg flex items-center justify-center"
-                  >
-                    Message
-                  </div>
-
-                  <div
-                    aria-label="Suggested Users"
-                    style={{ backgroundColor: secBtnBg, color: secBtnFg }}
-                    className="w-[32px] h-[32px] rounded-lg flex items-center justify-center shrink-0"
-                  >
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      viewBox="0 0 24 24"
+                  {!isLockedPrivate && (
+                    <div
+                      style={{ backgroundColor: secBtnBg, color: secBtnFg }}
+                      className="flex-1 h-[32px] rounded-lg flex items-center justify-center"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"
-                      />
-                      <circle cx="9" cy="7" r="4" />
-                      <line x1="19" y1="8" x2="19" y2="14" />
-                      <line x1="22" y1="11" x2="16" y2="11" />
-                    </svg>
-                  </div>
+                      Message
+                    </div>
+                  )}
+
+                  {!isLockedPrivate && !isFollowingProfile && (
+                    <div
+                      aria-label="Suggested Users"
+                      style={{ backgroundColor: secBtnBg, color: secBtnFg }}
+                      className="w-[32px] h-[32px] rounded-lg flex items-center justify-center shrink-0"
+                    >
+                      <svg
+                        className="w-4 h-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"
+                        />
+                        <circle cx="9" cy="7" r="4" />
+                        <line x1="19" y1="8" x2="19" y2="14" />
+                        <line x1="22" y1="11" x2="16" y2="11" />
+                      </svg>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* STORY HIGHLIGHTS SECTION (Hover/Tap -> Highlights) */}
-              {profileState.highlightsConfig.show && (
+              {/* STORY HIGHLIGHTS SECTION (Auto-hidden when Private/Requested without mutating settings) */}
+              {profileState.highlightsConfig.show && !isLockedPrivate && (
                 <div
                   role="button"
                   tabIndex={0}
@@ -685,10 +695,56 @@ export default function PhonePreview({
                   reorderActive ? '' : 'group cursor-pointer'
                 }`}
               >
-                {!reorderActive && <HoverEditOverlay label={activeContentLabel} />}
+                {!reorderActive && (
+                  <HoverEditOverlay
+                    label={
+                      isLockedPrivate
+                        ? 'Ubah Status Akun Privat'
+                        : activeContentLabel
+                    }
+                  />
+                )}
+
+                {/* PRIVATE / REQUESTED LOCK VIEW (Replaces Feeds, Reels & Tagged) */}
+                {isLockedPrivate ? (
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEditSection('profile');
+                    }}
+                    className="py-14 px-6 flex flex-col items-center justify-center text-center"
+                  >
+                    <div
+                      style={{ border: `1.8px solid ${fgHex}`, opacity: 0.85 }}
+                      className="w-[62px] h-[62px] rounded-full flex items-center justify-center mb-3.5"
+                    >
+                      <svg
+                        className="w-7 h-7"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        viewBox="0 0 24 24"
+                      >
+                        <rect x="5" y="11" width="14" height="10" rx="2" />
+                        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                      </svg>
+                    </div>
+                    <div className="font-bold text-[15px] tracking-tight">
+                      This Profile is Private.
+                    </div>
+                    <div
+                      style={{ color: subTextHex }}
+                      className="text-[12.5px] leading-snug mt-1 max-w-[230px]"
+                    >
+                      Follow to see their Photos and Videos.
+                    </div>
+                  </div>
+                ) : null}
 
                 {/* GRID: FEEDS */}
-                {profileState.activePreviewTab === 'feeds' && (
+                {!isLockedPrivate && profileState.activePreviewTab === 'feeds' && (
                   <div className="grid grid-cols-3 gap-[1.5px]">
                     {feedItems.length === 0 ? (
                       <div className="col-span-3 py-14 px-6 flex flex-col items-center justify-center text-center">
@@ -858,7 +914,7 @@ export default function PhonePreview({
                 )}
 
                 {/* GRID: REELS */}
-                {profileState.activePreviewTab === 'reels' && (
+                {!isLockedPrivate && profileState.activePreviewTab === 'reels' && (
                   <div className="grid grid-cols-3 gap-[1.5px]">
                     {reelItems.length === 0 ? (
                       <div className="col-span-3 py-14 px-6 flex flex-col items-center justify-center text-center">
@@ -931,7 +987,7 @@ export default function PhonePreview({
                 )}
 
                 {/* GRID: TAGGED */}
-                {profileState.activePreviewTab === 'tagged' && (
+                {!isLockedPrivate && profileState.activePreviewTab === 'tagged' && (
                   <div className="grid grid-cols-3 gap-[1.5px]">
                     {taggedItems.length === 0 ? (
                       <div className="col-span-3 py-14 px-6 flex flex-col items-center justify-center text-center">
@@ -1088,22 +1144,24 @@ export default function PhonePreview({
               </button>
             </div>
 
-            <div
-              role="button"
-              tabIndex={0}
-              aria-label="Edit Bar Navigasi Ponsel"
-              onClick={() => onEditSection('statusbar')}
-              onKeyDown={(e) => handleKeyActivate(e, 'statusbar')}
-              className="relative group cursor-pointer focus:outline-none"
-            >
-              <HoverEditOverlay label="Edit Gaya OS" />
-              <PhoneBottomOsBar
-                phone={profileState.phone}
-                bgHex={bgHex}
-                fgHex={fgHex}
-                borderHex={borderHex}
-              />
-            </div>
+            {profileState.phone.osStyle !== 'none' && (
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label="Edit Bar Navigasi Ponsel"
+                onClick={() => onEditSection('statusbar')}
+                onKeyDown={(e) => handleKeyActivate(e, 'statusbar')}
+                className="relative group cursor-pointer focus:outline-none"
+              >
+                <HoverEditOverlay label="Edit Gaya OS" />
+                <PhoneBottomOsBar
+                  phone={profileState.phone}
+                  bgHex={bgHex}
+                  fgHex={fgHex}
+                  borderHex={borderHex}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>

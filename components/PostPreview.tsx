@@ -141,17 +141,19 @@ export default function PostPreview({
           className={`w-full max-w-[375px] rounded-[26px] border overflow-hidden relative flex flex-col select-none shadow-[0_4px_20px_rgba(0,0,0,0.06)] ${phoneFontClass}`}
         >
           {/* 1. PHONE STATUS BAR (Hover/Tap -> Tampilan) */}
-          <div
-            role="button"
-            tabIndex={0}
-            aria-label="Edit Status Bar & Gaya OS"
-            onClick={() => onEditSection('statusbar')}
-            onKeyDown={(e) => handleKeyActivate(e, 'statusbar')}
-            className="shrink-0 z-20 relative group cursor-pointer focus:outline-none"
-          >
-            <HoverEditOverlay label="Edit Status Bar" />
-            <PhoneStatusBar phone={phone} bgHex={bgHex} fgHex={fgHex} compact />
-          </div>
+          {phone.osStyle !== 'none' && (
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Edit Status Bar & Gaya OS"
+              onClick={() => onEditSection('statusbar')}
+              onKeyDown={(e) => handleKeyActivate(e, 'statusbar')}
+              className="shrink-0 z-20 relative group cursor-pointer focus:outline-none"
+            >
+              <HoverEditOverlay label="Edit Status Bar" />
+              <PhoneStatusBar phone={phone} bgHex={bgHex} fgHex={fgHex} compact />
+            </div>
+          )}
 
           {/* 2. INSTAGRAM POST HEADER (Hover/Tap -> Profil & Audio) */}
           <div
@@ -482,22 +484,24 @@ export default function PostPreview({
           </div>
 
           {/* 5. OS SYSTEM BOTTOM NAVIGATION BAR (Hover/Tap -> Tampilan) */}
-          <div
-            role="button"
-            tabIndex={0}
-            aria-label="Edit Bar Navigasi Ponsel"
-            onClick={() => onEditSection('statusbar')}
-            onKeyDown={(e) => handleKeyActivate(e, 'statusbar')}
-            className="relative group cursor-pointer focus:outline-none shrink-0"
-          >
-            <HoverEditOverlay label="Edit Gaya OS" />
-            <PhoneBottomOsBar
-              phone={phone}
-              bgHex={bgHex}
-              fgHex={fgHex}
-              borderHex={borderHex}
-            />
-          </div>
+          {phone.osStyle !== 'none' && (
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Edit Bar Navigasi Ponsel"
+              onClick={() => onEditSection('statusbar')}
+              onKeyDown={(e) => handleKeyActivate(e, 'statusbar')}
+              className="relative group cursor-pointer focus:outline-none shrink-0"
+            >
+              <HoverEditOverlay label="Edit Gaya OS" />
+              <PhoneBottomOsBar
+                phone={phone}
+                bgHex={bgHex}
+                fgHex={fgHex}
+                borderHex={borderHex}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

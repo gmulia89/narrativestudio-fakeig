@@ -65,6 +65,20 @@ export default function HighlightsEditor({
         )}
       </div>
 
+      {(profileState.profile.followStatus === 'private' ||
+        profileState.profile.followStatus === 'requested') && (
+        <div className="px-3.5 py-2.5 rounded-xl bg-[#007AFF]/[0.07] border border-[#007AFF]/15 text-[11.5px] text-[#0055B3] leading-snug">
+          Highlights sedang disembunyikan otomatis di pratinjau karena status tombol Follow
+          adalah{' '}
+          <strong>
+            {profileState.profile.followStatus === 'requested'
+              ? 'Requested'
+              : 'Private'}
+          </strong>
+          . Pengaturan ini tetap tersimpan dan akan tampil lagi saat status diubah.
+        </div>
+      )}
+
       {show && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {items.slice(0, visibleCount).map((item, idx) => {

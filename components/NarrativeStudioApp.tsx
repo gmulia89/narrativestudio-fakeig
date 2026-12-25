@@ -9,11 +9,15 @@ import {
   LayoutGrid,
   Sparkles,
   Palette,
-  HardDriveDownload,
+  Info,
+  FolderKanban,
   Code2,
   Plus,
   ArrowRight,
   Images,
+  Image as ImageIcon,
+  MessageSquareText,
+  UserCheck,
   Film,
   UserSquare2,
 } from 'lucide-react';
@@ -27,6 +31,7 @@ import type {
   DriveBackupFile,
   DriveReorganizeResult,
   IGProfileState,
+  InfoBackupTab,
   MobileViewMode,
   PostAspectRatio,
   PreviewTab,
@@ -84,6 +89,7 @@ import ProfileOverviewCard from '@/components/ProfileOverviewCard';
 import ProfileBankModal from '@/components/ProfileBankModal';
 import ProjectManagerModal from '@/components/ProjectManagerModal';
 import BackupManagerModal from '@/components/BackupManagerModal';
+import WorkspaceView from '@/components/WorkspaceView';
 import PhonePreview, { type PreviewEditSection } from '@/components/PhonePreview';
 import PostPreview, { type PostPreviewEditSection } from '@/components/PostPreview';
 import StoryPreview from '@/components/StoryPreview';
@@ -114,6 +120,12 @@ const TOP_MODULES: {
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
+  {
+    id: 'workspace',
+    label: 'Workspace',
+    shortLabel: 'Workspace',
+    icon: FolderKanban,
+  },
   { id: 'profiles', label: 'Profile', shortLabel: 'Profile', icon: UserIcon },
   {
     id: 'profile_view',
@@ -132,6 +144,8 @@ const TOP_MODULES: {
 
 type PendingConfirm =
   | { type: 'reset' }
+  | { type: 'sign_out_clear' }
+  | { type: 'reset_workspace'; projectId: string }
   | { type: 'delete_project'; projectId: string }
   | { type: 'delete_profile'; profileId: string }
   | { type: 'overwrite_drive'; fileName: string; fileId: string }
@@ -175,6 +189,8 @@ export default function NarrativeStudioApp() {
   const [profileBankOpen, setProfileBankOpen] = useState(false);
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
+  const [backupModalTab, setBackupModalTab] = useState<InfoBackupTab>('guide');
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>('');
 
   const [saveStatusText, setSaveStatusText] = useState('Tersimpan di Browser');
   const [storageBytes, setStorageBytes] = useState(0);
@@ -684,23 +700,36 @@ export default function NarrativeStudioApp() {
       activeProjectId: newProj.id,
       projects: [...prev.projects, newProj],
     }));
+    setSelectedWorkspaceId(newProj.id);
     setActiveContentId('');
     setActiveStoryId('');
     setActiveSlideIndex(0);
     setSelectedOverlayId(null);
     setContentFilter('all');
-    setStudioMode('profiles');
+  };
+
+  const handleOpenWorkspaceInEditor = (projectId: string) => {
+    handleSelectProject(projectId);
+    setSelectedWorkspaceId(projectId);
+    setStudioMode('profile_view');
     setMobileView('edit');
   };
 
-  const handleRenameProject = (projectId: string, name: string) => {
+  const handleUpdateProjectMeta = (
+    projectId: string,
+    patch: { name?: string; description?: string; accentColor?: string }
+  ) => {
     const nowIso = new Date().toISOString();
     setRootState((prev) => ({
       ...prev,
       projects: prev.projects.map((proj) =>
-        proj.id === projectId ? { ...proj, name, updatedAt: nowIso } : proj
+        proj.id === projectId ? { ...proj, ...patch, updatedAt: nowIso } : proj
       ),
     }));
+  };
+
+  const handleRenameProject = (projectId: string, name: string) => {
+    handleUpdateProjectMeta(projectId, { name });
   };
 
   const handleDuplicateProject = (projectId: string) => {
@@ -719,10 +748,38 @@ export default function NarrativeStudioApp() {
       activeProjectId: cloned.id,
       projects: [...prev.projects, cloned],
     }));
+    setSelectedWorkspaceId(cloned.id);
     setActiveContentId(activeProf?.contents[0]?.id || '');
     setActiveStoryId(activeProf?.stories[0]?.id || '');
     setActiveSlideIndex(0);
     setSelectedOverlayId(null);
+  };
+
+  const executeResetProject = (projectId: string) => {
+    const target = rootState.projects.find((p) => p.id === projectId);
+    if (!target) return;
+    const blank = createBlankProject(target.name);
+    const nowIso = new Date().toISOString();
+    const resetProj: ProjectWorkspace = {
+      ...blank,
+      id: target.id,
+      name: target.name,
+      description: target.description || '',
+      accentColor: target.accentColor || '#007AFF',
+      createdAt: target.createdAt,
+      updatedAt: nowIso,
+    };
+    setRootState((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) => (p.id === projectId ? resetProj : p)),
+    }));
+    if (rootState.activeProjectId === projectId) {
+      setActiveContentId('');
+      setActiveStoryId('');
+      setActiveSlideIndex(0);
+      setSelectedOverlayId(null);
+      setContentFilter('all');
+    }
   };
 
   const executeDeleteProject = (projectId: string) => {
@@ -741,6 +798,9 @@ export default function NarrativeStudioApp() {
       activeProjectId: nextActive.id,
       projects: nextProjects,
     });
+    if (selectedWorkspaceId === projectId) {
+      setSelectedWorkspaceId(nextActive.id);
+    }
     setActiveContentId(nextProf?.contents[0]?.id || '');
     setActiveStoryId(nextProf?.stories[0]?.id || '');
     setActiveSlideIndex(0);
@@ -824,23 +884,31 @@ export default function NarrativeStudioApp() {
     setActiveSlideIndex(0);
   };
 
+  const openInfoBackup = (tab: InfoBackupTab = 'guide') => {
+    setBackupModalTab(tab);
+    setBackupModalOpen(true);
+  };
+
   const executeResetDefault = () => {
     try {
       localStorage.removeItem(PROJECTS_STORAGE_KEY);
       localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+      LEGACY_STORAGE_KEYS.forEach((k) => localStorage.removeItem(k));
     } catch {}
     const defProject = getDefaultProjectState();
     const defProfile = defProject.profiles[0];
     setRootState({ activeProjectId: defProject.id, projects: [defProject] });
+    setSelectedWorkspaceId(defProject.id);
     setActiveContentId(defProfile.contents[0]?.id || '');
     setActiveStoryId(defProfile.stories[0]?.id || '');
     setActiveSlideIndex(0);
     setSelectedOverlayId(null);
+    setContentFilter('all');
     setStudioMode('profile_view');
     setProfileViewTab('highlights');
   };
 
-  // Google Sign-In / Sign-Out
+  // Google Sign-In / Sign-Out (with confirm-and-clear all local data)
   const handleGoogleSignIn = async () => {
     setIsSigningIn(true);
     setDriveStatusMessage(null);
@@ -865,15 +933,25 @@ export default function NarrativeStudioApp() {
     }
   };
 
-  const handleGoogleSignOut = async () => {
+  const handleRequestGoogleSignOut = () => {
+    setPendingConfirm({ type: 'sign_out_clear' });
+  };
+
+  const executeGoogleSignOutAndClear = async () => {
     await signOutGoogle();
     setGoogleUser(null);
     setHasDriveToken(false);
     setDriveBackups([]);
     setDriveAssetsCount(0);
     setAssetPickerOpen(false);
+    setBackupModalOpen(false);
+    setProfileBankOpen(false);
+    setProjectManagerOpen(false);
+    setDriveReorganizeResult(null);
+    executeResetDefault();
+    setSaveStatusText('Data lokal dibersihkan (placeholder)');
     setDriveStatusMessage({
-      text: 'Anda keluar dari Google. Perubahan disimpan di Local Storage browser.',
+      text: 'Anda telah keluar dari Google dan seluruh data lokal dibersihkan kembali ke placeholder.',
     });
   };
 
@@ -1232,6 +1310,34 @@ export default function NarrativeStudioApp() {
   };
 
   // Local JSON Export / Import (v8 multi-Proyek with legacy fallback)
+  const handleExportProjectById = (projectId: string) => {
+    const targetProj = rootState.projects.find((p) => p.id === projectId);
+    if (!targetProj) return;
+    const safeProjectName = (targetProj.name || 'workspace').replace(
+      /[^a-zA-Z0-9_-]/g,
+      '_'
+    );
+    const payload = {
+      app: 'Narrative Studio — Fake IG',
+      version: 8,
+      exportedAt: new Date().toISOString(),
+      exportScope: 'single_project',
+      activeProjectId: targetProj.id,
+      projects: [targetProj],
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `narrative_fake_ig_workspace_${safeProjectName}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const handleExportLocalJson = (
     scope: 'all_projects' | 'active_project' | 'active_profile',
     baseName: string
@@ -1703,6 +1809,10 @@ export default function NarrativeStudioApp() {
     try {
       if (pendingConfirm.type === 'reset') {
         executeResetDefault();
+      } else if (pendingConfirm.type === 'sign_out_clear') {
+        await executeGoogleSignOutAndClear();
+      } else if (pendingConfirm.type === 'reset_workspace') {
+        executeResetProject(pendingConfirm.projectId);
       } else if (pendingConfirm.type === 'delete_project') {
         executeDeleteProject(pendingConfirm.projectId);
       } else if (pendingConfirm.type === 'delete_profile') {
@@ -1748,12 +1858,36 @@ export default function NarrativeStudioApp() {
         destructive: false,
       };
     }
+    if (pendingConfirm.type === 'sign_out_clear') {
+      return {
+        open: true,
+        title: 'Sign-out & Bersihkan Semua Data Lokal?',
+        description:
+          'Saat keluar dari Google, seluruh Workspace, Profile, Fake Content, dan Fake Story di browser ini akan dihapus dan dikembalikan ke placeholder. Cadangan yang sudah tersimpan di Google Drive tetap aman.',
+        confirmLabel: 'Sign-out & Bersihkan',
+        destructive: true,
+      };
+    }
+    if (pendingConfirm.type === 'reset_workspace') {
+      const targetProj = rootState.projects.find(
+        (p) => p.id === pendingConfirm.projectId
+      );
+      return {
+        open: true,
+        title: 'Reset Isi Workspace?',
+        description: `Seluruh Profile, Fake Content, dan Fake Story di dalam "${
+          targetProj?.name || 'workspace ini'
+        }" akan dikosongkan ke 1 profil baru siap diisi.`,
+        confirmLabel: 'Ya, Reset Isi',
+        destructive: true,
+      };
+    }
     if (pendingConfirm.type === 'reset') {
       return {
         open: true,
         title: 'Reset ke Pengaturan Awal?',
         description:
-          'Semua proyek dan perubahan profile yang tersimpan di browser akan dikembalikan ke Proyek Utama bawaan.',
+          'Semua workspace dan perubahan profile yang tersimpan di browser akan dikembalikan ke placeholder bawaan.',
         confirmLabel: 'Ya, Reset Semua',
         destructive: true,
       };
@@ -1778,7 +1912,7 @@ export default function NarrativeStudioApp() {
       );
       return {
         open: true,
-        title: 'Hapus Profile dari Bank Profile?',
+        title: 'Hapus Profile dari Database Profile?',
         description: `Profile @${
           targetProf?.profile.username || 'ini'
         } beserta seluruh konten & story-nya akan dihapus dari proyek "${activeProject.name}".`,
@@ -1813,30 +1947,6 @@ export default function NarrativeStudioApp() {
     };
   })();
 
-  const contextLabel = useMemo(() => {
-    if (studioMode === 'profiles') {
-      return activeProfile.profile.displayName || '';
-    }
-    if (studioMode === 'profile_view') {
-      return profileViewTab === 'highlights'
-        ? 'Highlights & Grid'
-        : profileViewTab === 'appearance'
-        ? 'Tampilan & OS'
-        : 'Embed HTML';
-    }
-    if (studioMode === 'content') {
-      if (!activeContent) return 'Kosong';
-      const label =
-        activeContent.kind === 'reel'
-          ? 'Reel'
-          : activeContent.kind === 'tagged'
-          ? 'Tagged'
-          : 'Feed';
-      return `${label} (${activeContent.photos.length} slide)`;
-    }
-    return activeStory?.label || 'Story';
-  }, [studioMode, activeProfile.profile.displayName, profileViewTab, activeContent, activeStory]);
-
   const canExportImage =
     studioMode === 'profile_view' ||
     (studioMode === 'content' && Boolean(activeContent)) ||
@@ -1853,7 +1963,7 @@ export default function NarrativeStudioApp() {
     <div className="min-h-screen flex flex-col bg-[#F2F2F7] text-[#1C1C1E]">
       {/* TOP MENU BAR: 4-MODULE FROSTED CUPERTINO HEADER */}
       <header className="relative lg:sticky lg:top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-black/[0.08]">
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-6 h-14 flex items-center justify-between gap-2">
+        <div className="max-w-[1920px] mx-auto px-4 sm:px-6 xl:px-8 h-14 flex items-center justify-between gap-3">
           <a
             href="#"
             onClick={(e) => {
@@ -1861,13 +1971,13 @@ export default function NarrativeStudioApp() {
               setStudioMode('profile_view');
               setMobileView('edit');
             }}
-            className="font-[family-name:var(--font-jakarta)] text-xs sm:text-base font-bold tracking-tight text-[#1C1C1E] truncate shrink-0"
+            className="font-[family-name:var(--font-jakarta)] text-[13px] sm:text-[17px] font-bold tracking-tight text-[#1C1C1E] truncate shrink-0"
           >
             <span className="md:hidden">Narrative IG</span>
             <span className="hidden md:inline">Narrative Studio — Fake IG</span>
           </a>
 
-          {/* 4-Module Segmented Navigation (Desktop) */}
+          {/* 5-Module Segmented Navigation (Desktop) */}
           <nav
             className="hidden md:flex items-center bg-[#767680]/[0.12] p-[3px] rounded-[11px] shrink-0"
             role="tablist"
@@ -1884,6 +1994,9 @@ export default function NarrativeStudioApp() {
                   aria-selected={active}
                   onClick={() => {
                     setStudioMode(mod.id);
+                    if (mod.id === 'workspace') {
+                      setSelectedWorkspaceId(activeProject.id);
+                    }
                     if (mod.id === 'content' && !activeContentId && activeProfile.contents[0]) {
                       setActiveContentId(activeProfile.contents[0].id);
                     }
@@ -1891,14 +2004,14 @@ export default function NarrativeStudioApp() {
                       setActiveStoryId(activeProfile.stories[0].id);
                     }
                   }}
-                  className={`min-h-[34px] px-3 lg:px-4 py-1 rounded-[8.5px] text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[36px] px-3 lg:px-4 py-1 rounded-[8.5px] text-[13px] font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
                       : 'text-[#636366] hover:text-[#1C1C1E]'
                   }`}
                 >
                   <Icon
-                    className={`w-3.5 h-3.5 shrink-0 ${
+                    className={`w-4 h-4 shrink-0 ${
                       active ? 'text-[#007AFF]' : 'text-[#8E8E93]'
                     }`}
                   />
@@ -1911,12 +2024,12 @@ export default function NarrativeStudioApp() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setBackupModalOpen(true)}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Simpan & Backup (JSON lokal & Google Drive)"
+              onClick={() => openInfoBackup('guide')}
+              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 sm:px-3.5 text-[13px] font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Info & Backup (Panduan, Local Storage, JSON & Google Drive)"
             >
-              <HardDriveDownload className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Simpan &amp; Backup</span>
+              <Info className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Info &amp; Backup</span>
             </button>
 
             <GoogleSignInButton
@@ -1924,15 +2037,15 @@ export default function NarrativeStudioApp() {
               hasToken={hasDriveToken}
               isSigningIn={isSigningIn}
               onSignIn={handleGoogleSignIn}
-              onSignOut={handleGoogleSignOut}
+              onSignOut={handleRequestGoogleSignOut}
             />
           </div>
         </div>
 
-        {/* Mobile 4-Module Strip */}
-        <div className="md:hidden px-3 pb-2">
+        {/* Mobile 5-Module Strip */}
+        <div className="md:hidden px-2.5 pb-2">
           <div
-            className="grid grid-cols-4 bg-[#767680]/[0.12] p-[3px] rounded-[11px] gap-0.5"
+            className="grid grid-cols-5 bg-[#767680]/[0.12] p-[3px] rounded-[11px] gap-0.5"
             role="tablist"
             aria-label="Menu Utama Mobile"
           >
@@ -1947,20 +2060,23 @@ export default function NarrativeStudioApp() {
                   aria-selected={active}
                   onClick={() => {
                     setStudioMode(mod.id);
+                    if (mod.id === 'workspace') {
+                      setSelectedWorkspaceId(activeProject.id);
+                    }
                     setMobileView('edit');
                   }}
-                  className={`min-h-[36px] px-1 py-1 rounded-[8px] text-[10.5px] font-semibold flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[40px] px-0.5 py-1 rounded-[8px] text-[9.5px] font-semibold flex flex-col items-center justify-center gap-0.5 transition-all whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-white text-[#1C1C1E] shadow-[0_1px_2px_rgba(0,0,0,0.1)]'
                       : 'text-[#636366]'
                   }`}
                 >
                   <Icon
-                    className={`w-3 h-3 shrink-0 ${
+                    className={`w-3.5 h-3.5 shrink-0 ${
                       active ? 'text-[#007AFF]' : 'text-[#8E8E93]'
                     }`}
                   />
-                  <span className="truncate">{mod.shortLabel}</span>
+                  <span className="leading-none truncate max-w-full">{mod.shortLabel}</span>
                 </button>
               );
             })}
@@ -1972,25 +2088,47 @@ export default function NarrativeStudioApp() {
       <WorkspaceToolbar
         studioMode={studioMode}
         activeProjectName={activeProject.name}
+        activeProjectColor={activeProject.accentColor || '#007AFF'}
         projectsCount={rootState.projects.length}
         profilesCount={activeProject.profiles.length}
         activeProfile={activeProfile}
-        contextLabel={contextLabel}
         profileTheme={activeProfile.profileTheme}
         isRendering={isRendering}
-        saveStatusText={saveStatusText}
         canExportImage={canExportImage}
-        onOpenProjectManager={() => setProjectManagerOpen(true)}
+        onOpenWorkspacePage={() => {
+          setSelectedWorkspaceId(activeProject.id);
+          setStudioMode('workspace');
+          setMobileView('edit');
+        }}
         onOpenProfileBank={() => setProfileBankOpen(true)}
         onChangeTheme={(theme) =>
           updateActiveProfile((p) => ({ ...p, profileTheme: theme }))
         }
-        onRequestReset={() => setPendingConfirm({ type: 'reset' })}
         onExportJpg={() => void handleExportJpg()}
       />
 
-      {/* 3-COLUMN DESKTOP WORKSPACE */}
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-5 pb-24 lg:pb-8 grid grid-cols-1 lg:grid-cols-[270px_minmax(0,1fr)_395px] xl:grid-cols-[280px_minmax(0,1fr)_410px] gap-4 xl:gap-6 items-start">
+      {/* DEDICATED WORKSPACE PAGE OR 3-COLUMN STUDIO */}
+      {studioMode === 'workspace' ? (
+        <WorkspaceView
+          projects={rootState.projects}
+          activeProjectId={activeProject.id}
+          selectedWorkspaceId={selectedWorkspaceId || activeProject.id}
+          onSelectWorkspace={setSelectedWorkspaceId}
+          onOpenInEditor={handleOpenWorkspaceInEditor}
+          onCreateProject={handleCreateProject}
+          onUpdateProjectMeta={handleUpdateProjectMeta}
+          onDuplicateProject={handleDuplicateProject}
+          onExportProjectJson={handleExportProjectById}
+          onRequestResetProject={(projectId) =>
+            setPendingConfirm({ type: 'reset_workspace', projectId })
+          }
+          onRequestDeleteProject={(projectId) =>
+            setPendingConfirm({ type: 'delete_project', projectId })
+          }
+          onOpenInfoBackup={openInfoBackup}
+        />
+      ) : (
+      <main className="flex-1 max-w-[1920px] w-full mx-auto px-4 sm:px-6 xl:px-8 py-5 pb-24 lg:pb-8 grid grid-cols-1 lg:grid-cols-[285px_minmax(0,1fr)_410px] xl:grid-cols-[310px_minmax(0,1fr)_430px] gap-5 xl:gap-6 items-start">
         {/* COLUMN 1: CONTEXT-AWARE SIDEBAR LIST */}
         <div
           className={
@@ -2068,14 +2206,106 @@ export default function NarrativeStudioApp() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setProfileViewTab(tab.id)}
-                    className={`min-h-[46px] px-2 sm:px-3 py-2 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 border-b-2 cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[48px] px-2 sm:px-3 py-2 text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5 border-b-2 cursor-pointer whitespace-nowrap ${
                       active
                         ? 'bg-white text-[#1C1C1E] border-[#007AFF]'
                         : 'text-[#8E8E93] border-transparent hover:text-[#1C1C1E] hover:bg-white/60'
                     }`}
                   >
                     <Icon
-                      className={`w-3.5 h-3.5 shrink-0 ${
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                      }`}
+                    />
+                    <span className="truncate">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Module-specific Editor Header for Fake Content (unified flush underline bar) */}
+          {studioMode === 'content' && activeContent && (
+            <div
+              className="grid grid-cols-2 sm:grid-cols-4 border-b border-black/[0.06] bg-[#F2F2F7]/55"
+              role="tablist"
+              aria-label="Tab Editor Konten"
+            >
+              {(
+                [
+                  { id: 'media', label: 'Konten & Slide', icon: ImageIcon },
+                  { id: 'details', label: 'Detail & Aksi', icon: MessageSquareText },
+                  { id: 'appearance', label: 'Tampilan & OS', icon: Palette },
+                  { id: 'embed', label: 'Embed HTML', icon: Code2 },
+                ] as {
+                  id: ContentEditorTab;
+                  label: string;
+                  icon: React.ComponentType<{ className?: string }>;
+                }[]
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = contentEditorTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setContentEditorTab(tab.id)}
+                    className={`min-h-[48px] px-2 sm:px-3 py-2 text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5 border-b-2 cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-white text-[#1C1C1E] border-[#007AFF]'
+                        : 'text-[#8E8E93] border-transparent hover:text-[#1C1C1E] hover:bg-white/60'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                      }`}
+                    />
+                    <span className="truncate">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Module-specific Editor Header for Fake Story (unified flush underline bar) */}
+          {studioMode === 'story' && activeStory && (
+            <div
+              className="grid grid-cols-2 sm:grid-cols-4 border-b border-black/[0.06] bg-[#F2F2F7]/55"
+              role="tablist"
+              aria-label="Tab Editor Story"
+            >
+              {(
+                [
+                  { id: 'media', label: 'Media & Teks', icon: ImageIcon },
+                  { id: 'header', label: 'Header & Interaksi', icon: UserCheck },
+                  { id: 'appearance', label: 'Tampilan & OS', icon: Palette },
+                  { id: 'embed', label: 'Embed HTML', icon: Code2 },
+                ] as {
+                  id: StoryEditorTab;
+                  label: string;
+                  icon: React.ComponentType<{ className?: string }>;
+                }[]
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = storyEditorTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setStoryEditorTab(tab.id)}
+                    className={`min-h-[48px] px-2 sm:px-3 py-2 text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5 border-b-2 cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-white text-[#1C1C1E] border-[#007AFF]'
+                        : 'text-[#8E8E93] border-transparent hover:text-[#1C1C1E] hover:bg-white/60'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
                         active ? 'text-[#007AFF]' : 'text-[#8E8E93]'
                       }`}
                     />
@@ -2090,7 +2320,15 @@ export default function NarrativeStudioApp() {
           <div className="p-4 sm:p-6">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
-                key={`${studioMode}-${studioMode === 'profile_view' ? profileViewTab : ''}`}
+                key={`${studioMode}-${
+                  studioMode === 'profile_view'
+                    ? profileViewTab
+                    : studioMode === 'content'
+                    ? contentEditorTab
+                    : studioMode === 'story'
+                    ? storyEditorTab
+                    : ''
+                }`}
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
@@ -2139,12 +2377,6 @@ export default function NarrativeStudioApp() {
                             avatarDriveFileId: undefined,
                           },
                         }))
-                      }
-                      onTriggerViewerAvatarUpload={() =>
-                        triggerCropUpload('viewer_avatar', 0)
-                      }
-                      onOpenViewerAvatarDrivePicker={() =>
-                        openDriveAssetPicker('viewer_avatar', 0)
                       }
                       onSelectViewerProfile={(sourceProfile) =>
                         updateActiveProfile((p) => ({
@@ -2474,6 +2706,7 @@ export default function NarrativeStudioApp() {
                 {studioMode === 'content' &&
                   (activeContent ? (
                     <ContentItemEditor
+                      hideTabBar
                       profileState={activeProfile}
                       content={activeContent}
                       activeTab={contentEditorTab}
@@ -2583,6 +2816,7 @@ export default function NarrativeStudioApp() {
                 {studioMode === 'story' &&
                   (activeStory ? (
                     <StoryEditor
+                      hideTabBar
                       profileState={activeProfile}
                       story={activeStory}
                       activeTab={storyEditorTab}
@@ -2726,21 +2960,24 @@ export default function NarrativeStudioApp() {
             ))}
         </aside>
       </main>
+      )}
 
       {/* MINIMALIST AUTO-YEAR FOOTER */}
-      <footer className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 pt-2 pb-20 lg:pb-6 border-t border-black/[0.06] text-center">
-        <p className="text-[11.5px] font-medium text-[#8E8E93] tabular-nums">
+      <footer className="max-w-[1920px] w-full mx-auto px-4 sm:px-6 xl:px-8 pt-2 pb-20 lg:pb-6 border-t border-black/[0.06] text-center">
+        <p className="text-xs font-medium text-[#8E8E93] tabular-nums">
           &copy; <span suppressHydrationWarning>{new Date().getFullYear()}</span> Narrative Studio Fake IG
         </p>
       </footer>
 
-      {/* MOBILE 4-TAB BOTTOM NAVIGATION BAR */}
-      <MobileBottomBar
-        mobileView={mobileView}
-        listLabel={mobileListLabel}
-        onChangeView={setMobileView}
-        onOpenExportSheet={() => setMobileExportOpen(true)}
-      />
+      {/* MOBILE 4-TAB BOTTOM NAVIGATION BAR (hidden on Workspace overview page) */}
+      {studioMode !== 'workspace' && (
+        <MobileBottomBar
+          mobileView={mobileView}
+          listLabel={mobileListLabel}
+          onChangeView={setMobileView}
+          onOpenExportSheet={() => setMobileExportOpen(true)}
+        />
+      )}
 
       {/* MOBILE EXPORT SHEET (JPG only) */}
       <MobileExportSheet
@@ -2752,7 +2989,6 @@ export default function NarrativeStudioApp() {
         onChangeTheme={(theme) =>
           updateActiveProfile((p) => ({ ...p, profileTheme: theme }))
         }
-        onRequestReset={() => setPendingConfirm({ type: 'reset' })}
       />
 
       {/* Hidden File Input for Images */}
@@ -2828,9 +3064,11 @@ export default function NarrativeStudioApp() {
         }
       />
 
-      {/* Standalone Save & Backup Modal */}
+      {/* Standalone Info & Backup Modal (3 Tabs) */}
       <BackupManagerModal
         open={backupModalOpen}
+        activeTab={backupModalTab}
+        onTabChange={setBackupModalTab}
         projects={rootState.projects}
         activeProject={activeProject}
         storageBytes={storageBytes}
@@ -2845,7 +3083,7 @@ export default function NarrativeStudioApp() {
         driveStatusMessage={driveStatusMessage}
         onClose={() => setBackupModalOpen(false)}
         onSignIn={handleGoogleSignIn}
-        onSignOut={handleGoogleSignOut}
+        onSignOut={handleRequestGoogleSignOut}
         onExportLocalJson={handleExportLocalJson}
         onImportLocalJson={(txt, fname, mode) =>
           void applyImportedJson(txt, fname, mode)

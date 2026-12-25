@@ -83,6 +83,7 @@ interface StoryEditorProps {
   onTriggerUploadStoryImage: () => void;
   onOpenDrivePickerStoryImage: () => void;
   onOpenEmbedPreview: (html: string) => void;
+  hideTabBar?: boolean;
 }
 
 export default function StoryEditor({
@@ -100,6 +101,7 @@ export default function StoryEditor({
   onTriggerUploadStoryImage,
   onOpenDrivePickerStoryImage,
   onOpenEmbedPreview,
+  hideTabBar = false,
 }: StoryEditorProps) {
   const validStoryImg = isValidImageSrc(story.img)
     ? story.img
@@ -144,45 +146,47 @@ export default function StoryEditor({
 
   return (
     <div className="space-y-5">
-      {/* Segmented Sub-tabs */}
-      <div
-        className="grid grid-cols-2 sm:grid-cols-4 bg-[#767680]/[0.12] p-[3px] rounded-[11px] gap-0.5"
-        role="tablist"
-        aria-label="Tab Editor Story"
-      >
-        {(
-          [
-            { id: 'media', label: 'Media & Teks', icon: ImageIcon },
-            { id: 'header', label: 'Header & Interaksi', icon: UserCheck },
-            { id: 'appearance', label: 'Tampilan & OS', icon: Palette },
-            { id: 'embed', label: 'Embed HTML', icon: Code2 },
-          ] as {
-            id: StoryEditorTab;
-            label: string;
-            icon: React.ComponentType<{ className?: string }>;
-          }[]
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => onChangeTab(tab.id)}
-              className={`min-h-[36px] px-2 py-1.5 rounded-[8px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
-                active
-                  ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
-                  : 'text-[#636366] hover:text-[#1C1C1E]'
-              }`}
-            >
-              <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#007AFF]' : ''}`} />
-              <span className="truncate">{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Segmented Sub-tabs (hidden when unified top underline tab bar is rendered by parent) */}
+      {!hideTabBar && (
+        <div
+          className="grid grid-cols-2 sm:grid-cols-4 bg-[#767680]/[0.12] p-[3px] rounded-[11px] gap-0.5"
+          role="tablist"
+          aria-label="Tab Editor Story"
+        >
+          {(
+            [
+              { id: 'media', label: 'Media & Teks', icon: ImageIcon },
+              { id: 'header', label: 'Header & Interaksi', icon: UserCheck },
+              { id: 'appearance', label: 'Tampilan & OS', icon: Palette },
+              { id: 'embed', label: 'Embed HTML', icon: Code2 },
+            ] as {
+              id: StoryEditorTab;
+              label: string;
+              icon: React.ComponentType<{ className?: string }>;
+            }[]
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onChangeTab(tab.id)}
+                className={`min-h-[36px] px-2 py-1.5 rounded-[8px] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
+                  active
+                    ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                    : 'text-[#636366] hover:text-[#1C1C1E]'
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#007AFF]' : ''}`} />
+                <span className="truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* TAB 1: MEDIA & TEKS */}
       {activeTab === 'media' && (
@@ -190,7 +194,7 @@ export default function StoryEditor({
           {/* Background Source */}
           <div className="space-y-3 pb-5 border-b border-black/[0.06]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-semibold text-[#1C1C1E]">
+              <label className="text-[13px] font-semibold text-[#1C1C1E]">
                 Latar Story (9:16)
               </label>
               <div className="flex items-center bg-[#767680]/[0.12] p-[3px] rounded-[11px]">
@@ -960,17 +964,23 @@ export default function StoryEditor({
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#F2F2F7]/75 border border-black/[0.05]">
-              <span className="text-xs font-semibold text-[#1C1C1E]">
-                Tampilkan Bar Navigasi OS Bawah
-              </span>
-              <CupertinoSwitch
-                checked={story.showBottomOsBar}
-                onChange={(showBottomOsBar) => onUpdateStory({ showBottomOsBar })}
-                ariaLabel="Tampilkan Bar Navigasi OS Bawah"
-                accentColor="blue"
-              />
-            </div>
+            {profileState.phone.osStyle === 'none' ? (
+              <div className="px-3.5 py-2.5 rounded-2xl bg-[#007AFF]/[0.07] border border-[#007AFF]/15 text-[12.5px] text-[#0055B3] leading-snug">
+                Mode <strong>Tanpa Status Bar</strong> aktif pada tab Tampilan &amp; OS — Bar Navigasi OS Bawah ikut disembunyikan otomatis.
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#F2F2F7]/75 border border-black/[0.05]">
+                <span className="text-[13px] font-semibold text-[#1C1C1E]">
+                  Tampilkan Bar Navigasi OS Bawah
+                </span>
+                <CupertinoSwitch
+                  checked={story.showBottomOsBar}
+                  onChange={(showBottomOsBar) => onUpdateStory({ showBottomOsBar })}
+                  ariaLabel="Tampilkan Bar Navigasi OS Bawah"
+                  accentColor="blue"
+                />
+              </div>
+            )}
           </div>
         </div>
       )}

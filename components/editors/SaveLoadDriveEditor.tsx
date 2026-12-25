@@ -16,6 +16,9 @@ import {
   Search,
   FolderTree,
   FolderSync,
+  RotateCcw,
+  Clock,
+  AlertTriangle,
 } from 'lucide-react';
 import type {
   DriveBackupFile,
@@ -27,6 +30,7 @@ import InfoTooltip from '@/components/InfoTooltip';
 import { formatBytesCompact } from '@/lib/webp';
 
 interface SaveLoadDriveEditorProps {
+  section?: 'all' | 'storage' | 'json';
   projects: ProjectWorkspace[];
   activeProject: ProjectWorkspace;
   storageBytes: number;
@@ -57,6 +61,7 @@ interface SaveLoadDriveEditorProps {
 }
 
 export default function SaveLoadDriveEditor({
+  section = 'all',
   projects,
   activeProject,
   storageBytes,
@@ -82,6 +87,8 @@ export default function SaveLoadDriveEditor({
   onRequestDeleteDriveFile,
   onRequestResetBrowser,
 }: SaveLoadDriveEditorProps) {
+  const showJson = section === 'all' || section === 'json';
+  const showStorage = section === 'all' || section === 'storage';
   const [exportFileName, setExportFileName] = useState('narrative_fake_ig_backup');
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [isDragOver, setIsDragOver] = useState(false);
@@ -125,7 +132,19 @@ export default function SaveLoadDriveEditor({
         </div>
       )}
 
-      {/* SECTION A: GOOGLE DRIVE CLOUD BACKUP & ORGANIZED WEBP ASSETS */}
+      {/* SECTION A: GOOGLE DRIVE TOKEN NOTICE + CLOUD BACKUP & WEBP ASSETS */}
+      {showJson && (
+      <>
+      <div className="p-3.5 rounded-2xl border border-[#EAB308]/45 bg-[#FEF9C3] text-[#1C1C1E] flex items-start gap-2.5 text-xs leading-relaxed">
+        <Clock className="w-4 h-4 shrink-0 mt-0.5 text-[#1C1C1E]" />
+        <div className="space-y-1">
+          <p className="font-semibold">Info Sesi &amp; Kunci Akses Google Drive</p>
+          <p>
+            Kunci akses (token) Google Drive hanya disimpan sementara di memori tab browser demi keamanan. Apabila halaman <strong>di-refresh</strong> atau setelah sekitar <strong>1 jam</strong>, Anda perlu <strong>Sign-in ulang</strong> ke akun Google untuk menyambungkan kembali akses Drive. Data draf lokal Anda tetap aman selama tidak menekan tombol <strong>Sign-out</strong>.
+          </p>
+        </div>
+      </div>
+
       <div className="p-4 sm:p-5 rounded-2xl border border-black/[0.06] bg-[#F2F2F7]/45 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -475,37 +494,90 @@ export default function SaveLoadDriveEditor({
           </div>
         </div>
       </div>
+      </>
+      )}
 
-      {/* SECTION C: LOCALSTORAGE QUOTA METER */}
-      <div className="p-4 rounded-2xl border border-black/[0.06] bg-[#F2F2F7]/70 flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1.5 flex-1 min-w-[200px]">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#1C1C1E] inline-flex items-center gap-1">
-              <span>Memori Browser</span>
-              <InfoTooltip text="Gambar dikompresi WebP agar hemat ruang Local Storage (~5.000 KB)." />
-            </span>
-            <span className="font-mono font-medium text-[#636366] tabular-nums">
-              {storageKb.toLocaleString('id-ID')} KB ({pct}%)
-            </span>
+      {/* SECTION C: LOCALSTORAGE WARNING & QUOTA METER */}
+      {showStorage && (
+        <div className="space-y-4">
+          {section === 'storage' && (
+            <div className="p-4 rounded-2xl border border-[#EAB308]/45 bg-[#FEF9C3] text-[#1C1C1E] space-y-2.5">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#1C1C1E]" />
+                <div className="space-y-1.5 text-xs leading-relaxed">
+                  <p className="font-semibold text-[13px]">
+                    Cara Kerja Penyimpanan Local Storage di Aplikasi Ini
+                  </p>
+                  <p>
+                    Seluruh Workspace, Profile, Fake Content, dan Fake Story disimpan langsung di browser perangkat Anda (<strong>Local Storage</strong>) dengan kapasitas terbatas sekitar <strong>5 MB</strong>.
+                  </p>
+                </div>
+              </div>
+              <ul className="list-disc pl-8 space-y-1 text-xs leading-relaxed text-[#1C1C1E]">
+                <li>
+                  Data bisa <strong>hilang</strong> jika Anda membersihkan cache/riwayat browser, memakai mode penyamaran (Incognito), atau berganti perangkat.
+                </li>
+                <li>
+                  Saat Anda menekan tombol <strong>Sign-out Google</strong>, seluruh data lokal di browser akan dibersihkan kembali ke placeholder (dengan konfirmasi terlebih dahulu).
+                </li>
+                <li>
+                  Untuk cadangan permanen, gunakan tab <strong>Backup JSON</strong> untuk mengunduh file <code>.json</code> ke komputer atau menyimpannya ke Google Drive.
+                </li>
+              </ul>
+            </div>
+          )}
+
+          <div className="p-4 rounded-2xl border border-black/[0.06] bg-[#F2F2F7]/70 space-y-3">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-[#1C1C1E] inline-flex items-center gap-1">
+                  <span>Pemakaian Memori Browser</span>
+                  <InfoTooltip text="Gambar dikompresi WebP agar hemat ruang Local Storage (~5.000 KB)." />
+                </span>
+                <span className="font-mono font-medium text-[#636366] tabular-nums">
+                  {storageKb.toLocaleString('id-ID')} KB / 5.000 KB ({pct}%)
+                </span>
+              </div>
+              <div className="w-full h-2.5 bg-[#E5E5EA] rounded-full overflow-hidden">
+                <div
+                  style={{ width: `${pct}%` }}
+                  className={`h-full transition-all ${
+                    pct > 85 ? 'bg-[#DC2626]' : pct > 65 ? 'bg-[#FF9500]' : 'bg-[#007AFF]'
+                  }`}
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-[#636366]">
+                {pct > 80
+                  ? 'Kapasitas hampir penuh. Segera ekspor JSON atau hapus media yang tidak terpakai.'
+                  : 'Ruang penyimpanan lokal masih aman untuk menyimpan draf.'}
+              </p>
+              <button
+                type="button"
+                onClick={onRequestResetBrowser}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#DC2626] hover:opacity-75 transition-opacity whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Browser</span>
+              </button>
+            </div>
           </div>
-          <div className="w-full h-2 bg-[#E5E5EA] rounded-full overflow-hidden">
-            <div
-              style={{ width: `${pct}%` }}
-              className={`h-full transition-all ${
-                pct > 85 ? 'bg-[#FF3B30]' : pct > 65 ? 'bg-[#FF9500]' : 'bg-[#007AFF]'
-              }`}
-            />
-          </div>
+
+          {section === 'storage' && (
+            <div className="p-4 rounded-2xl border border-black/[0.06] bg-white space-y-1.5 text-xs leading-relaxed text-[#3C3C43]">
+              <div className="flex items-center gap-1.5 font-semibold text-[#1C1C1E]">
+                <Clock className="w-3.5 h-3.5 text-[#007AFF]" />
+                <span>Catatan Sesi Google Drive (±1 Jam / Refresh)</span>
+              </div>
+              <p>
+                Jika Anda login Google untuk menyimpan backup ke Drive, kunci akses sementara akan otomatis berakhir saat halaman di-<strong>refresh</strong> atau setelah sekitar <strong>1 jam</strong>. Cukup klik <strong>Sign-in ulang</strong> di menu kanan atas untuk menyambungkan kembali.
+              </p>
+            </div>
+          )}
         </div>
-
-        <button
-          type="button"
-          onClick={onRequestResetBrowser}
-          className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-[#FF3B30] bg-[#FF3B30]/10 hover:bg-[#FF3B30]/15 rounded-full transition-colors whitespace-nowrap cursor-pointer"
-        >
-          Reset Browser
-        </button>
-      </div>
+      )}
     </div>
   );
 }

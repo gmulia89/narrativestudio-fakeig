@@ -35,7 +35,7 @@ export default function RenderResultModal({ result, onClose }: RenderResultModal
             <div className="flex items-start justify-between pb-3 border-b border-black/[0.06]">
               <div>
                 <h3 className="font-semibold text-base text-[#1C1C1E]">
-                  Hasil Render JPG
+                  Hasil Simpan ke JPG
                 </h3>
                 <p className="text-xs text-[#636366] mt-0.5">
                   Tangkapan layar JPG berkualitas tinggi sesuai tampilan pratinjau.
@@ -56,7 +56,7 @@ export default function RenderResultModal({ result, onClose }: RenderResultModal
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={result.dataUrl}
-                  alt="Hasil Render JPG"
+                  alt="Hasil Simpan ke JPG"
                   referrerPolicy="no-referrer"
                   className="max-w-[235px] h-auto rounded-lg shadow-sm border border-black/10"
                 />

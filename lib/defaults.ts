@@ -36,6 +36,16 @@ export const PLAIN_COLORS = [
   '#DCFCE7',
 ];
 
+export const WORKSPACE_ACCENT_COLORS: { hex: string; label: string }[] = [
+  { hex: '#007AFF', label: 'Biru Studio' },
+  { hex: '#5856D6', label: 'Indigo' },
+  { hex: '#34C759', label: 'Hijau' },
+  { hex: '#FF9500', label: 'Oranye' },
+  { hex: '#FF2D55', label: 'Merah Muda' },
+  { hex: '#00C7BE', label: 'Toska' },
+  { hex: '#636366', label: 'Abu Netral' },
+];
+
 export const STORY_GRADIENTS: { id: string; label: string; css: string }[] = [
   {
     id: 'sunset',
@@ -93,12 +103,87 @@ export const FONT_OPTIONS: { value: FontClass; label: string }[] = [
   { value: 'font-playfair', label: 'Playfair Display (Editorial)' },
 ];
 
+export const VIEWER_GRADIENT_PRESETS: {
+  id: string;
+  label: string;
+  start: string;
+  end: string;
+  css: string;
+}[] = [
+  {
+    id: 'sunset',
+    label: 'Sunset IG',
+    start: '#F97316',
+    end: '#EC4899',
+    css: 'linear-gradient(135deg, #F97316 0%, #EC4899 100%)',
+  },
+  {
+    id: 'ocean',
+    label: 'Ocean Blue',
+    start: '#0EA5E9',
+    end: '#2563EB',
+    css: 'linear-gradient(135deg, #0EA5E9 0%, #2563EB 100%)',
+  },
+  {
+    id: 'violet',
+    label: 'Violet Glow',
+    start: '#8B5CF6',
+    end: '#EC4899',
+    css: 'linear-gradient(135deg, #8B5CF6 0%, #EC4899 100%)',
+  },
+  {
+    id: 'emerald',
+    label: 'Emerald',
+    start: '#10B981',
+    end: '#0284C7',
+    css: 'linear-gradient(135deg, #10B981 0%, #0284C7 100%)',
+  },
+  {
+    id: 'amber',
+    label: 'Warm Peach',
+    start: '#F59E0B',
+    end: '#EF4444',
+    css: 'linear-gradient(135deg, #F59E0B 0%, #EF4444 100%)',
+  },
+  {
+    id: 'midnight',
+    label: 'Midnight',
+    start: '#0F172A',
+    end: '#334155',
+    css: 'linear-gradient(135deg, #0F172A 0%, #334155 100%)',
+  },
+  {
+    id: 'rose',
+    label: 'Soft Rose',
+    start: '#FB7185',
+    end: '#C084FC',
+    css: 'linear-gradient(135deg, #FB7185 0%, #C084FC 100%)',
+  },
+  {
+    id: 'slate',
+    label: 'Cool Mist',
+    start: '#CBD5E1',
+    end: '#64748B',
+    css: 'linear-gradient(135deg, #CBD5E1 0%, #64748B 100%)',
+  },
+];
+
 export function createSolidPlaceholderDataUrl(
   width = 300,
   height = 300,
   hexColor = '#CBD5E1'
 ): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="${hexColor}"/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export function createGradientPlaceholderDataUrl(
+  width = 240,
+  height = 240,
+  startHex = '#0EA5E9',
+  endHex = '#2563EB'
+): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${startHex}"/><stop offset="100%" stop-color="${endHex}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
@@ -726,6 +811,8 @@ export function getDefaultProjectState(): ProjectWorkspace {
   return {
     id: 'project_default_utama',
     name: 'Proyek Utama',
+    description: '',
+    accentColor: '#007AFF',
     createdAt: '2026-11-18T00:00:00.000Z',
     updatedAt: '2026-11-18T00:00:00.000Z',
     activeProfileId: defProfile.id,
@@ -751,6 +838,8 @@ export function createBlankProject(
   return {
     id: projId,
     name: name.trim() || 'Proyek Baru',
+    description: '',
+    accentColor: '#007AFF',
     createdAt: nowIso,
     updatedAt: nowIso,
     activeProfileId: blankProfile.id,
@@ -1145,7 +1234,12 @@ export function normalizeProfileObject(
     feedGridRatio: obj.feedGridRatio === '1:1' ? '1:1' : '4:5',
     taggedGridRatio: obj.taggedGridRatio === '1:1' ? '1:1' : '4:5',
     phone: {
-      osStyle: rawPhone.osStyle === 'android' ? 'android' : 'ios',
+      osStyle:
+        rawPhone.osStyle === 'android'
+          ? 'android'
+          : rawPhone.osStyle === 'none'
+          ? 'none'
+          : 'ios',
       androidNavStyle:
         rawPhone.androidNavStyle === 'gesture' ? 'gesture' : 'buttons',
       time: typeof rawPhone.time === 'string' ? rawPhone.time : def.phone.time,
@@ -1201,11 +1295,11 @@ export function normalizeProfileObject(
         typeof rawProfile.followingCount === 'string'
           ? rawProfile.followingCount
           : def.profile.followingCount,
-      followStatus: (['follow', 'following', 'requested'].includes(
+      followStatus: (['follow', 'following', 'requested', 'private'].includes(
         String(rawProfile.followStatus)
       )
         ? rawProfile.followStatus
-        : 'follow') as 'follow' | 'following' | 'requested',
+        : 'follow') as 'follow' | 'following' | 'requested' | 'private',
       bio: typeof rawProfile.bio === 'string' ? rawProfile.bio : def.profile.bio,
       link: typeof rawProfile.link === 'string' ? rawProfile.link : def.profile.link,
       mutualText:
@@ -1380,6 +1474,11 @@ export function normalizeProjectObject(
         : idx === 0
         ? 'Proyek Utama'
         : `Proyek ${idx + 1}`,
+    description: typeof obj.description === 'string' ? obj.description : '',
+    accentColor:
+      typeof obj.accentColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(obj.accentColor.trim())
+        ? obj.accentColor.trim()
+        : '#007AFF',
     createdAt:
       typeof obj.createdAt === 'string' && obj.createdAt
         ? obj.createdAt
@@ -1430,6 +1529,8 @@ export function parseImportedJsonToProjects(
     {
       id: `project_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name: fallbackProjectName,
+      description: '',
+      accentColor: '#007AFF',
       createdAt: nowIso,
       updatedAt: nowIso,
       activeProfileId: profiles[0].id,

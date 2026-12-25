@@ -30,6 +30,7 @@ function buildEmbedOsStatusBarHtml(
   fgHex: string,
   compact = false
 ): string {
+  if (phone.osStyle === 'none') return '';
   const osStyle = phone.osStyle === 'android' ? 'android' : 'ios';
   const barsCount = Math.min(4, Math.max(1, phone.signalBars || 4));
   const battLevel = Math.min(100, Math.max(5, phone.batteryLevel || 88));
@@ -132,6 +133,7 @@ function buildEmbedOsBottomBarHtml(
   fgHex: string,
   borderHex: string
 ): string {
+  if (phone.osStyle === 'none') return '';
   if (phone.osStyle === 'android') {
     if (phone.androidNavStyle === 'gesture') {
       return `<div style="height:18px;background:${bgHex};display:flex;align-items:center;justify-content:center;flex-shrink:0;"><div style="width:96px;height:3.5px;border-radius:999px;background:${fgHex};opacity:0.62;"></div></div>`;
@@ -208,18 +210,23 @@ export function buildStandaloneHtmlString(
       </span>`
     : '';
 
+  const isPrivateProfile = appState.profile.followStatus === 'private';
+  const isRequestedProfile = appState.profile.followStatus === 'requested';
+  const isLockedPrivate = isPrivateProfile || isRequestedProfile;
+  const isFollowingProfile = appState.profile.followStatus === 'following';
+
   let followBtnStyle = `background:#0095F6;color:#ffffff;`;
   let followBtnContent = `<span>Follow</span>`;
-  if (appState.profile.followStatus === 'following') {
+  if (isFollowingProfile) {
     followBtnStyle = `background:${secBtnBg};color:${secBtnFg};`;
-    followBtnContent = `<span>Following</span>`;
-  } else if (appState.profile.followStatus === 'requested') {
+    followBtnContent = `<span>Following</span><svg style="width:14px;height:14px;" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>`;
+  } else if (isRequestedProfile) {
     followBtnStyle = `background:${secBtnBg};color:${secBtnFg};`;
     followBtnContent = `<span>Requested</span>`;
   }
 
   let highlightsHtml = '';
-  if (appState.highlightsConfig.show) {
+  if (appState.highlightsConfig.show && !isLockedPrivate) {
     const hlCount = Math.min(4, Math.max(1, appState.highlightsConfig.count || 4));
     const hlItems = appState.highlightsConfig.items.slice(0, hlCount);
     const ringBorderHex = isDark ? '#363636' : '#dbdbdb';
@@ -257,11 +264,20 @@ export function buildStandaloneHtmlString(
     ? String(feedItems.length)
     : appState.profile.postsCount || '0';
 
+  const privateLockHtml = `<div style="grid-column:span 3;padding:56px 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;">
+    <div style="width:62px;height:62px;border-radius:999px;border:1.8px solid ${fgHex};opacity:0.85;display:flex;align-items:center;justify-content:center;margin-bottom:14px;">
+      <svg style="width:28px;height:28px;" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    </div>
+    <div style="font-weight:700;font-size:15px;letter-spacing:-0.01em;">This Profile is Private.</div>
+    <div style="color:${subTextHex};font-size:12.5px;line-height:1.4;margin-top:4px;max-width:230px;">Follow to see their Photos and Videos.</div>
+  </div>`;
+
   const feedTileRatio = appState.feedGridRatio === '1:1' ? '1/1' : '4/5';
-  const feedsItemsHtml =
-    feedItems.length === 0
-      ? `<div style="grid-column:span 3;padding:48px 20px;text-align:center;color:${subTextHex};font-size:13px;">No Posts Yet</div>`
-      : feedItems
+  const feedsItemsHtml = isLockedPrivate
+    ? privateLockHtml
+    : feedItems.length === 0
+    ? `<div style="grid-column:span 3;padding:48px 20px;text-align:center;color:${subTextHex};font-size:13px;">No Posts Yet</div>`
+    : feedItems
           .map((item) => {
             let badgeTopRight = '';
             if (item.pinned) {
@@ -295,10 +311,11 @@ export function buildStandaloneHtmlString(
           })
           .join('');
 
-  const reelsItemsHtml =
-    reelItems.length === 0
-      ? `<div style="grid-column:span 3;padding:48px 20px;text-align:center;color:${subTextHex};font-size:13px;">No Reels Yet</div>`
-      : reelItems
+  const reelsItemsHtml = isLockedPrivate
+    ? privateLockHtml
+    : reelItems.length === 0
+    ? `<div style="grid-column:span 3;padding:48px 20px;text-align:center;color:${subTextHex};font-size:13px;">No Reels Yet</div>`
+    : reelItems
           .map(
             (item) => `
           <div style="position:relative;aspect-ratio:9/15;background:#e2e8f0;overflow:hidden;">
@@ -313,10 +330,11 @@ export function buildStandaloneHtmlString(
           .join('');
 
   const taggedTileRatio = appState.taggedGridRatio === '1:1' ? '1/1' : '4/5';
-  const taggedItemsHtml =
-    taggedItems.length === 0
-      ? `<div style="grid-column:span 3;padding:48px 20px;text-align:center;color:${subTextHex};font-size:13px;">No Tagged Photos Yet</div>`
-      : taggedItems
+  const taggedItemsHtml = isLockedPrivate
+    ? privateLockHtml
+    : taggedItems.length === 0
+    ? `<div style="grid-column:span 3;padding:48px 20px;text-align:center;color:${subTextHex};font-size:13px;">No Tagged Photos Yet</div>`
+    : taggedItems
           .map(
             (item) => `
           <div style="position:relative;aspect-ratio:${taggedTileRatio};background:#e2e8f0;overflow:hidden;">
@@ -511,10 +529,18 @@ export function buildStandaloneHtmlString(
 
       <div style="padding:12px 16px 8px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;">
         <div style="${followBtnStyle}flex:1;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:4px;">${followBtnContent}</div>
-        <div style="background:${secBtnBg};color:${secBtnFg};flex:1;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;">Message</div>
-        <div style="background:${secBtnBg};color:${secBtnFg};width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+        ${
+          !isLockedPrivate
+            ? `<div style="background:${secBtnBg};color:${secBtnFg};flex:1;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;">Message</div>`
+            : ''
+        }
+        ${
+          !isLockedPrivate && !isFollowingProfile
+            ? `<div style="background:${secBtnBg};color:${secBtnFg};width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
           <svg style="width:16px;height:16px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
-        </div>
+        </div>`
+            : ''
+        }
       </div>
 
       ${highlightsHtml}

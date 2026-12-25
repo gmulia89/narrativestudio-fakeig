@@ -258,12 +258,14 @@ export default function StoryPreview({
           className={`w-full max-w-[360px] rounded-[26px] border border-black/[0.12] overflow-hidden relative flex flex-col select-none bg-black shadow-[0_8px_28px_rgba(0,0,0,0.12)] ${phoneFontClass}`}
         >
           {/* OS Status Bar */}
-          <div
-            onClick={() => onEditSection?.('appearance')}
-            className="shrink-0 z-20 cursor-pointer"
-          >
-            <PhoneStatusBar phone={phone} bgHex="#000000" fgHex="#FFFFFF" compact />
-          </div>
+          {phone.osStyle !== 'none' && (
+            <div
+              onClick={() => onEditSection?.('appearance')}
+              className="shrink-0 z-20 cursor-pointer"
+            >
+              <PhoneStatusBar phone={phone} bgHex="#000000" fgHex="#FFFFFF" compact />
+            </div>
+          )}
 
           {/* 9:16 Story Canvas */}
           <div
@@ -490,7 +492,7 @@ export default function StoryPreview({
           </div>
 
           {/* OS Bottom Navigation Bar */}
-          {story.showBottomOsBar && (
+          {story.showBottomOsBar && phone.osStyle !== 'none' && (
             <div
               onClick={() => onEditSection?.('appearance')}
               className="shrink-0 cursor-pointer"

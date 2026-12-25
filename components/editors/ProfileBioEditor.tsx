@@ -8,6 +8,9 @@ import type {
   StoryRingMode,
 } from '@/types/profile';
 import {
+  PLAIN_COLORS,
+  VIEWER_GRADIENT_PRESETS,
+  createGradientPlaceholderDataUrl,
   createSolidPlaceholderDataUrl,
   getContentsByKind,
   isValidImageSrc,
@@ -25,11 +28,24 @@ interface ProfileBioEditorProps {
   onTriggerAvatarUpload: () => void;
   onOpenAvatarDrivePicker: () => void;
   onResetAvatar: () => void;
-  onTriggerViewerAvatarUpload: () => void;
-  onOpenViewerAvatarDrivePicker: () => void;
+  onTriggerViewerAvatarUpload?: () => void;
+  onOpenViewerAvatarDrivePicker?: () => void;
   onSelectViewerProfile: (sourceProfile: IGProfileState) => void;
   onResetViewerAvatar: () => void;
 }
+
+const VIEWER_SOLID_COLORS = [
+  '#CBD5E1',
+  '#94A3B8',
+  '#475569',
+  '#1C1C1E',
+  '#007AFF',
+  '#6366F1',
+  '#EC4899',
+  '#F97316',
+  '#10B981',
+  ...PLAIN_COLORS.slice(5, 8),
+];
 
 export default function ProfileBioEditor({
   profileState,
@@ -41,8 +57,6 @@ export default function ProfileBioEditor({
   onTriggerAvatarUpload,
   onOpenAvatarDrivePicker,
   onResetAvatar,
-  onTriggerViewerAvatarUpload,
-  onOpenViewerAvatarDrivePicker,
   onSelectViewerProfile,
   onResetViewerAvatar,
 }: ProfileBioEditorProps) {
@@ -124,7 +138,7 @@ export default function ProfileBioEditor({
 
         <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3.5 w-full">
           <div>
-            <label className="flex items-center gap-1 text-xs font-semibold text-[#3C3C43] mb-1.5">
+            <label className="flex items-center gap-1 text-[13px] font-semibold text-[#3C3C43] mb-1.5">
               <span>Username</span>
               <InfoTooltip text="Tampil di bar bagian paling atas layar Instagram dan menandai akun." />
             </label>
@@ -138,7 +152,7 @@ export default function ProfileBioEditor({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
+            <label className="block text-[13px] font-semibold text-[#3C3C43] mb-1.5">
               Nama Tampilan
             </label>
             <input
@@ -151,7 +165,7 @@ export default function ProfileBioEditor({
           </div>
 
           <div>
-            <label className="flex items-center gap-1 text-xs font-semibold text-[#3C3C43] mb-1.5">
+            <label className="flex items-center gap-1 text-[13px] font-semibold text-[#3C3C43] mb-1.5">
               <span>Kategori Akun</span>
               <InfoTooltip text="Label abu-abu di bawah nama (mis. Author, Photographer). Kosongkan jika tidak perlu." />
             </label>
@@ -165,7 +179,7 @@ export default function ProfileBioEditor({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
+            <label className="block text-[13px] font-semibold text-[#3C3C43] mb-1.5">
               Lingkaran Story
             </label>
             <select
@@ -183,7 +197,7 @@ export default function ProfileBioEditor({
 
           <div className="sm:col-span-2 pt-0.5">
             <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#F2F2F7]/75 border border-black/[0.05]">
-              <span className="text-xs font-semibold text-[#1C1C1E] inline-flex items-center gap-1.5">
+              <span className="text-[13px] font-semibold text-[#1C1C1E] inline-flex items-center gap-1.5">
                 Centang Biru (Verified)
                 <BadgeCheck className="w-4 h-4 text-[#0095F6]" />
               </span>
@@ -201,114 +215,167 @@ export default function ProfileBioEditor({
       {/* Bottom-Right Viewer Account Avatar */}
       <div
         ref={viewerSectionRef}
-        className="scroll-mt-20 p-4 rounded-2xl bg-[#F2F2F7]/75 border border-black/[0.05] space-y-3"
+        className="scroll-mt-20 p-4 rounded-2xl bg-[#F2F2F7]/75 border border-black/[0.05] space-y-4"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-white shadow-xs bg-[#CBD5E1] shrink-0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={validViewerAvatar}
-                alt="Foto Kanan Bawah"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1E]">
-                <span>Foto Kanan Bawah (Pemilik Akun)</span>
-                <InfoTooltip text="Foto profil kecil di pojok kanan bawah bilah navigasi Instagram. Default polos sampai Anda memilih foto atau profil." />
-              </div>
-              <p className="text-[11px] text-[#636366] truncate mt-0.5">
-                {selectedViewerSource
-                  ? `Menggunakan profil @${selectedViewerSource.profile.username || 'tanpa_nama'}`
-                  : profile.viewerAvatar && !profile.viewerAvatar.startsWith('data:image/svg+xml')
-                  ? 'Foto kustom terpasang'
-                  : 'Default polos · Upload atau pilih profil di bawah'}
-              </p>
-            </div>
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-white shadow-xs bg-[#CBD5E1] shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={validViewerAvatar}
+              alt="Foto Kanan Bawah"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onTriggerViewerAvatarUpload}
-              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-xl transition-colors whitespace-nowrap"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Upload</span>
-            </button>
-            {isGoogleConnected && (
-              <button
-                type="button"
-                onClick={onOpenViewerAvatarDrivePicker}
-                className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-xl transition-colors whitespace-nowrap"
-              >
-                <FolderOpen className="w-3.5 h-3.5" />
-                <span>Drive</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onResetViewerAvatar}
-              className="min-h-[38px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#636366] bg-white hover:bg-[#E5E5EA] border border-black/[0.06] rounded-xl transition-colors whitespace-nowrap"
-              title="Kembalikan ke avatar polos"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Polos</span>
-            </button>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1 text-[13px] font-semibold text-[#1C1C1E]">
+              <span>Foto Kanan Bawah (Pemilik Akun)</span>
+              <InfoTooltip text="Foto profil kecil di pojok kanan bawah bilah navigasi Instagram. Pilih dari Database Profile atau gunakan warna solid / gradien polos." />
+            </div>
+            <p className="text-xs text-[#636366] truncate mt-0.5">
+              {selectedViewerSource
+                ? `Menggunakan profil @${selectedViewerSource.profile.username || 'tanpa_nama'}`
+                : 'Mode polos · Warna solid atau preset gradien'}
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={onResetViewerAvatar}
+            className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#636366] hover:text-[#1C1C1E] rounded-lg transition-colors shrink-0 cursor-pointer"
+            title="Kembalikan ke abu-abu polos default"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
         </div>
 
-        {allProfiles.length > 0 && (
-          <div className="pt-2.5 border-t border-black/[0.06] space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#636366]">
-              <Users className="w-3.5 h-3.5 text-[#007AFF]" />
-              <span>Atau pilih dari Bank Profil tersimpan:</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {allProfiles.map((bankProf) => {
-                const isSelected = profile.viewerProfileId === bankProf.id;
-                const thumb = isValidImageSrc(bankProf.profile.avatar)
-                  ? bankProf.profile.avatar
-                  : createSolidPlaceholderDataUrl(100, 100, '#CBD5E1');
-                const handleLabel = bankProf.profile.username
-                  ? `@${bankProf.profile.username}`
-                  : bankProf.profile.displayName || 'Profil';
+        {/* Dropdown Database Profile */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="viewer-profile-select"
+            className="flex items-center gap-1.5 text-[13px] font-semibold text-[#3C3C43]"
+          >
+            <Users className="w-3.5 h-3.5 text-[#007AFF]" />
+            <span>Sumber dari Database Profile</span>
+          </label>
+          <select
+            id="viewer-profile-select"
+            value={selectedViewerSource ? selectedViewerSource.id : '__plain__'}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val === '__plain__') {
+                onResetViewerAvatar();
+                return;
+              }
+              const target = allProfiles.find((item) => item.id === val);
+              if (target) {
+                onSelectViewerProfile(target);
+              }
+            }}
+            className="w-full px-3.5 py-2.5 text-sm bg-white border border-black/[0.08] rounded-xl text-[#1C1C1E] font-medium focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/15 transition-colors cursor-pointer"
+          >
+            <option value="__plain__">Polos (Warna Solid / Preset Gradien)</option>
+            {allProfiles.map((bankProf) => {
+              const handleLabel = bankProf.profile.username
+                ? `@${bankProf.profile.username}`
+                : bankProf.profile.displayName || 'Profile';
+              const display =
+                bankProf.profile.displayName && bankProf.profile.username
+                  ? `${handleLabel} — ${bankProf.profile.displayName}`
+                  : handleLabel;
+              return (
+                <option key={bankProf.id} value={bankProf.id}>
+                  {display}
+                </option>
+              );
+            })}
+          </select>
+        </div>
 
+        {/* Polos: Warna Solid & Preset Gradien */}
+        <div className="pt-3 border-t border-black/[0.06] space-y-3">
+          <div className="space-y-2">
+            <span className="block text-[12.5px] font-semibold text-[#3C3C43]">
+              Polos — Warna Solid
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {VIEWER_SOLID_COLORS.map((hex) => {
+                const encoded = createSolidPlaceholderDataUrl(240, 240, hex);
+                const active = !selectedViewerSource && profile.viewerAvatar === encoded;
                 return (
                   <button
-                    key={bankProf.id}
+                    key={hex}
                     type="button"
-                    onClick={() => onSelectViewerProfile(bankProf)}
-                    className={`min-h-[34px] max-w-[170px] inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-semibold transition-all ${
-                      isSelected
-                        ? 'bg-[#007AFF] text-white shadow-xs'
-                        : 'bg-white text-[#1C1C1E] border border-black/[0.08] hover:bg-[#E5E5EA]/70'
+                    onClick={() =>
+                      onUpdateProfile({
+                        viewerAvatar: encoded,
+                        viewerProfileId: undefined,
+                        viewerAvatarDriveFileId: undefined,
+                      })
+                    }
+                    className={`w-7 h-7 rounded-full border transition-transform cursor-pointer hover:scale-105 ${
+                      active
+                        ? 'ring-2 ring-offset-2 ring-[#007AFF] border-white scale-105'
+                        : 'border-black/[0.12]'
                     }`}
-                    title={`Gunakan foto profil ${handleLabel}`}
+                    style={{ backgroundColor: hex }}
+                    title={`Warna solid ${hex}`}
+                    aria-label={`Pilih warna solid ${hex}`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <span className="block text-[12.5px] font-semibold text-[#3C3C43]">
+              Polos — Preset Gradien
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {VIEWER_GRADIENT_PRESETS.map((preset) => {
+                const encoded = createGradientPlaceholderDataUrl(
+                  240,
+                  240,
+                  preset.start,
+                  preset.end
+                );
+                const active = !selectedViewerSource && profile.viewerAvatar === encoded;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateProfile({
+                        viewerAvatar: encoded,
+                        viewerProfileId: undefined,
+                        viewerAvatarDriveFileId: undefined,
+                      })
+                    }
+                    className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 text-xs font-medium bg-white border transition-all cursor-pointer ${
+                      active
+                        ? 'border-[#007AFF] text-[#007AFF] ring-2 ring-[#007AFF]/20'
+                        : 'border-black/[0.08] text-[#3C3C43] hover:bg-[#E5E5EA]/60'
+                    }`}
+                    title={`Preset gradien ${preset.label}`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={thumb}
-                      alt={handleLabel}
-                      referrerPolicy="no-referrer"
-                      className="w-5 h-5 rounded-full object-cover shrink-0 bg-[#CBD5E1]"
+                    <span
+                      className="w-4 h-4 rounded-full shrink-0 border border-black/[0.08]"
+                      style={{ backgroundImage: preset.css }}
                     />
-                    <span className="truncate">{handleLabel}</span>
+                    <span>{preset.label}</span>
                   </button>
                 );
               })}
             </div>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Follower Stats & Follow Status */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 pb-6 border-b border-black/[0.06]">
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="flex items-center gap-1 text-xs font-semibold text-[#3C3C43]">
+            <label className="flex items-center gap-1 text-[13px] font-semibold text-[#3C3C43]">
               <span>Posts</span>
               <InfoTooltip text="Aktifkan Auto agar jumlah posts otomatis mengikuti jumlah Feed." />
             </label>
@@ -343,7 +410,7 @@ export default function ProfileBioEditor({
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
+          <label className="block text-[13px] font-semibold text-[#3C3C43] mb-1.5">
             Followers
           </label>
           <input
@@ -356,7 +423,7 @@ export default function ProfileBioEditor({
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
+          <label className="block text-[13px] font-semibold text-[#3C3C43] mb-1.5">
             Following
           </label>
           <input
@@ -369,7 +436,7 @@ export default function ProfileBioEditor({
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
+          <label className="block text-[13px] font-semibold text-[#3C3C43] mb-1.5">
             Tombol Follow
           </label>
           <select
@@ -382,14 +449,31 @@ export default function ProfileBioEditor({
             <option value="follow">Follow (Biru)</option>
             <option value="following">Following</option>
             <option value="requested">Requested</option>
+            <option value="private">Private (Akun Privat)</option>
           </select>
         </div>
+
+        {(profile.followStatus === 'private' ||
+          profile.followStatus === 'requested') && (
+          <div className="col-span-2 sm:col-span-4 px-3.5 py-2.5 rounded-xl bg-[#007AFF]/[0.07] border border-[#007AFF]/15 text-[11.5px] text-[#0055B3] leading-snug">
+            Mode{' '}
+            <strong>
+              {profile.followStatus === 'requested' ? 'Requested' : 'Private'}
+            </strong>{' '}
+            aktif: tombol profil hanya menampilkan{' '}
+            <strong>
+              {profile.followStatus === 'requested' ? 'Requested' : 'Follow'}
+            </strong>
+            , <strong>Highlights</strong> disembunyikan otomatis (tanpa menghapus
+            pengaturannya), dan tab Feeds, Reels, serta Tagged terkunci.
+          </div>
+        )}
       </div>
 
       {/* Bio, Link & Mutual Followers */}
       <div className="space-y-3.5">
         <div>
-          <label className="flex items-center gap-1 text-xs font-semibold text-[#3C3C43] mb-1.5">
+          <label className="flex items-center gap-1 text-[13px] font-semibold text-[#3C3C43] mb-1.5">
             <span>Bio Instagram</span>
             <InfoTooltip text="Mendukung baris baru (Enter), #hashtag, dan @mention otomatis berwarna biru khas IG." />
           </label>
@@ -404,7 +488,7 @@ export default function ProfileBioEditor({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
+            <label className="block text-[13px] font-semibold text-[#3C3C43] mb-1.5">
               Tautan Bio (URL)
             </label>
             <input
@@ -417,7 +501,7 @@ export default function ProfileBioEditor({
           </div>
 
           <div>
-            <label className="flex items-center gap-1 text-xs font-semibold text-[#3C3C43] mb-1.5">
+            <label className="flex items-center gap-1 text-[13px] font-semibold text-[#3C3C43] mb-1.5">
               <span>Diikuti Oleh</span>
               <InfoTooltip text="Teks 'Followed by ...' di bawah link bio. Kosongkan jika tidak ingin ditampilkan." />
             </label>

@@ -1,9 +1,10 @@
-export type StudioMode = 'profiles' | 'profile_view' | 'content' | 'story';
-export type PhoneOsStyle = 'ios' | 'android';
+export type StudioMode = 'workspace' | 'profiles' | 'profile_view' | 'content' | 'story';
+export type InfoBackupTab = 'guide' | 'storage' | 'json';
+export type PhoneOsStyle = 'ios' | 'android' | 'none';
 export type AndroidNavStyle = 'buttons' | 'gesture';
 export type StoryRingMode = 'story' | 'close_friends' | 'none';
 export type HighlightRingMode = 'normal' | 'close_friends' | 'story';
-export type FollowStatus = 'follow' | 'following' | 'requested';
+export type FollowStatus = 'follow' | 'following' | 'requested' | 'private';
 export type WifiMode = 'wifi' | '5g' | '4g';
 export type ProfileTheme = 'light' | 'dark';
 export type PreviewTab = 'feeds' | 'reels' | 'tagged';
@@ -180,6 +181,8 @@ export interface WorkspaceState {
 export interface ProjectWorkspace {
   id: string;
   name: string;
+  description?: string;
+  accentColor?: string;
   createdAt: string;
   updatedAt: string;
   activeProfileId: string;

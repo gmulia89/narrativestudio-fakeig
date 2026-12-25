@@ -102,7 +102,7 @@ export default function ProfileBankModal({
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[4px] sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Bank Profile Bersama"
+          aria-label="Database Profile"
         >
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -124,10 +124,10 @@ export default function ProfileBankModal({
                   <Users className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-semibold text-sm sm:text-base text-[#1C1C1E] truncate">
-                    Bank Profile Bersama
+                  <h3 className="font-semibold text-base text-[#1C1C1E] truncate">
+                    Database Profile
                   </h3>
-                  <p className="text-[11px] text-[#636366] truncate">
+                  <p className="text-xs text-[#636366] truncate">
                     Karakter terhubung otomatis antara Profile, Content &amp; Story
                   </p>
                 </div>

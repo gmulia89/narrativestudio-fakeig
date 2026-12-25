@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X, Camera, Sun, Moon, RotateCcw } from 'lucide-react';
+import { X, Camera, Sun, Moon } from 'lucide-react';
 import type { ProfileTheme } from '@/types/profile';
 
 interface MobileExportSheetProps {
@@ -12,7 +12,6 @@ interface MobileExportSheetProps {
   onClose: () => void;
   onExportJpg: () => void;
   onChangeTheme: (theme: ProfileTheme) => void;
-  onRequestReset: () => void;
 }
 
 export default function MobileExportSheet({
@@ -22,7 +21,6 @@ export default function MobileExportSheet({
   onClose,
   onExportJpg,
   onChangeTheme,
-  onRequestReset,
 }: MobileExportSheetProps) {
   return (
     <AnimatePresence>
@@ -72,7 +70,7 @@ export default function MobileExportSheet({
                 className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-55 rounded-2xl transition-colors"
               >
                 <Camera className="w-4 h-4" />
-                <span>{isRendering ? 'Merender JPG...' : 'Download JPG (Tajam 2x)'}</span>
+                <span>{isRendering ? 'Menyimpan JPG...' : 'Simpan ke JPG (Tajam 2x)'}</span>
               </button>
             </div>
 
@@ -103,18 +101,6 @@ export default function MobileExportSheet({
                   <span>IG Dark</span>
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onRequestReset();
-                }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#FF3B30] bg-[#FF3B30]/10 hover:bg-[#FF3B30]/15 rounded-2xl transition-colors shrink-0"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset</span>
-              </button>
             </div>
           </motion.div>
         </motion.div>

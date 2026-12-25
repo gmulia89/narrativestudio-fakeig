@@ -17,6 +17,7 @@ export function PhoneStatusBar({
   compact = false,
 }: PhoneStatusBarProps) {
   const uid = useId().replace(/:/g, '');
+  if (phone.osStyle === 'none') return null;
   const osStyle: PhoneOsStyle = phone.osStyle === 'android' ? 'android' : 'ios';
   const barsCount = Math.min(4, Math.max(1, phone.signalBars || 4));
   const battLevel = Math.min(100, Math.max(5, phone.batteryLevel || 88));
@@ -356,6 +357,7 @@ export function PhoneBottomOsBar({
   fgHex,
   borderHex,
 }: PhoneBottomOsBarProps) {
+  if (phone.osStyle === 'none') return null;
   const osStyle: PhoneOsStyle = phone.osStyle === 'android' ? 'android' : 'ios';
 
   if (osStyle === 'android') {
