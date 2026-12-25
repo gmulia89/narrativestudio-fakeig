@@ -22,6 +22,7 @@ import {
   UserSquare2,
 } from 'lucide-react';
 import type {
+  CloudSyncState,
   ContentAspectRatio,
   ContentItem,
   ContentKind,
@@ -64,6 +65,8 @@ import {
 } from '@/lib/defaults';
 import { dataUrlToBlob, encodeCanvasToWebp } from '@/lib/webp';
 import {
+  AUTOSYNC_FILENAME,
+  DriveAuthError,
   deleteDriveFile,
   fetchDriveAssetAsDataUrl,
   getCachedDriveToken,
@@ -73,6 +76,7 @@ import {
   loadDriveBackupText,
   mapCropTargetToDriveCategory,
   reorganizeDriveFolders,
+  saveAutosyncBackupToDrive,
   saveWorkspaceBackupToDrive,
   signInWithGoogleDrive,
   signOutGoogle,
@@ -166,8 +170,8 @@ export default function NarrativeStudioApp() {
   });
   const [hydrated, setHydrated] = useState(false);
 
-  // 4-Module Top Navigation
-  const [studioMode, setStudioMode] = useState<StudioMode>('profile_view');
+  // 5-Module Top Navigation (Workspace is the primary landing view)
+  const [studioMode, setStudioMode] = useState<StudioMode>('workspace');
 
   // Contextual sub-selections
   const [profileViewTab, setProfileViewTab] =
@@ -209,6 +213,20 @@ export default function NarrativeStudioApp() {
     text: string;
     isError?: boolean;
   } | null>(null);
+  const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('offline');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+
+  // Auto-sync & login-pull coordination refs (strictly in-memory)
+  const autosyncFileIdRef = useRef<string | null>(null);
+  const autosyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isPullingFromDriveRef = useRef(false);
+  const isSyncUploadingRef = useRef(false);
+  const pendingResyncRef = useRef(false);
+  const lastSyncedJsonRef = useRef('');
+  const hasInitialPullCompletedRef = useRef(false);
+  const isSigningOutRef = useRef(false);
+  const latestRootStateRef = useRef<StudioRootState>(rootState);
 
   // Drive Asset Picker state
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
@@ -389,6 +407,41 @@ export default function NarrativeStudioApp() {
     return () => clearTimeout(timer);
   }, [rootState, hydrated, hasDriveToken]);
 
+  // Keep latest rootState accessible to async autosync callbacks
+  useEffect(() => {
+    latestRootStateRef.current = rootState;
+  }, [rootState]);
+
+  const clearPendingAutosync = useCallback(() => {
+    if (autosyncTimerRef.current) {
+      clearTimeout(autosyncTimerRef.current);
+      autosyncTimerRef.current = null;
+    }
+    pendingResyncRef.current = false;
+  }, []);
+
+  const serializeRootSignature = useCallback((state: StudioRootState): string => {
+    return JSON.stringify({
+      activeProjectId: state.activeProjectId,
+      projects: state.projects,
+    });
+  }, []);
+
+  const buildBackupPayloadString = useCallback((state: StudioRootState): string => {
+    return JSON.stringify(
+      {
+        app: 'Narrative Studio — Fake IG',
+        version: 8,
+        exportedAt: new Date().toISOString(),
+        exportScope: 'all_projects',
+        activeProjectId: state.activeProjectId,
+        projects: state.projects,
+      },
+      null,
+      2
+    );
+  }, []);
+
   // 3. Google Auth & Drive files listener
   const refreshDriveFiles = useCallback(async (tokenOverride?: string | null) => {
     const token = tokenOverride ?? getCachedDriveToken();
@@ -401,7 +454,19 @@ export default function NarrativeStudioApp() {
       ]);
       setDriveBackups(backups);
       setDriveAssetsCount(assets.length);
+      const foundAutosync = backups.find(
+        (b) => b.name.toLowerCase() === AUTOSYNC_FILENAME.toLowerCase()
+      );
+      if (foundAutosync) {
+        autosyncFileIdRef.current = foundAutosync.id;
+      }
     } catch (err) {
+      if (err instanceof DriveAuthError) {
+        clearPendingAutosync();
+        setHasDriveToken(false);
+        setCloudSyncState('needs_relogin');
+        setCloudSyncError(err.message);
+      }
       setDriveStatusMessage({
         text: err instanceof Error ? err.message : 'Gagal memuat daftar file Google Drive',
         isError: true,
@@ -409,21 +474,344 @@ export default function NarrativeStudioApp() {
     } finally {
       setIsDriveLoading(false);
     }
-  }, []);
+  }, [clearPendingAutosync]);
+
+  const parseDriveSnapshotPreserveIds = useCallback(
+    (
+      parsed: unknown,
+      fallbackName: string
+    ): { root: StudioRootState; exportedAtMs: number } | null => {
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return null;
+      }
+      const obj = parsed as Record<string, unknown>;
+      const exportedAtStr = typeof obj.exportedAt === 'string' ? obj.exportedAt : '';
+      const parsedExportedMs = exportedAtStr ? Date.parse(exportedAtStr) : NaN;
+      const exportedAtMs = Number.isNaN(parsedExportedMs) ? 0 : parsedExportedMs;
+
+      // v8 multi-project backup (preserve IDs so workspace selection stays consistent)
+      if (Array.isArray(obj.projects) && obj.projects.length > 0) {
+        const normalizedProjects = obj.projects.map((proj, idx) =>
+          normalizeProjectObject(proj, idx)
+        );
+        const requestedActiveId =
+          typeof obj.activeProjectId === 'string' ? obj.activeProjectId : '';
+        const activeProj =
+          normalizedProjects.find((p) => p.id === requestedActiveId) ||
+          normalizedProjects[0];
+        return {
+          root: {
+            activeProjectId: activeProj.id,
+            projects: normalizedProjects,
+          },
+          exportedAtMs,
+        };
+      }
+
+      // v8 single project wrapper
+      if (obj.project && typeof obj.project === 'object') {
+        const norm = normalizeProjectObject(obj.project, 0);
+        return {
+          root: {
+            activeProjectId: norm.id,
+            projects: [norm],
+          },
+          exportedAtMs,
+        };
+      }
+
+      // Legacy profile list backup
+      if (Array.isArray(obj.profiles) && obj.profiles.length > 0) {
+        const profiles = obj.profiles.map(normalizeProfileObject);
+        const reqProfId =
+          typeof obj.activeProfileId === 'string' ? obj.activeProfileId : '';
+        const activeProf = profiles.find((p) => p.id === reqProfId) || profiles[0];
+        const nowIso = exportedAtStr || new Date().toISOString();
+        const proj: ProjectWorkspace = {
+          id: 'project_drive_restored',
+          name: fallbackName.replace(/\.json$/i, '') || 'Workspace Drive',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          activeProfileId: activeProf.id,
+          profiles,
+        };
+        return {
+          root: {
+            activeProjectId: proj.id,
+            projects: [proj],
+          },
+          exportedAtMs,
+        };
+      }
+
+      return null;
+    },
+    []
+  );
+
+  const runAutosyncUploadRef = useRef<() => Promise<void>>(async () => {});
+
+  const runAutosyncUpload = useCallback(async () => {
+    if (isSigningOutRef.current || isPullingFromDriveRef.current) return;
+    const token = getCachedDriveToken();
+    if (!token) {
+      setHasDriveToken(false);
+      setCloudSyncState('needs_relogin');
+      return;
+    }
+
+    if (isSyncUploadingRef.current) {
+      pendingResyncRef.current = true;
+      return;
+    }
+
+    const snapshotState = latestRootStateRef.current;
+    const signature = serializeRootSignature(snapshotState);
+    if (signature === lastSyncedJsonRef.current) {
+      setCloudSyncState('synced');
+      return;
+    }
+
+    isSyncUploadingRef.current = true;
+    setCloudSyncState('syncing');
+    setCloudSyncError(null);
+    try {
+      const jsonContent = buildBackupPayloadString(snapshotState);
+      const saved = await saveAutosyncBackupToDrive(
+        token,
+        jsonContent,
+        autosyncFileIdRef.current
+      );
+      autosyncFileIdRef.current = saved.id;
+      lastSyncedJsonRef.current = signature;
+      const syncedTimestamp = saved.modifiedTime || new Date().toISOString();
+      setLastSyncedAt(syncedTimestamp);
+      setCloudSyncState('synced');
+      setSaveStatusText('Tersinkron ke Google Drive');
+      setDriveBackups((prev) => {
+        const rest = prev.filter((f) => f.id !== saved.id);
+        return [saved, ...rest].sort(
+          (a, b) => Date.parse(b.modifiedTime || '') - Date.parse(a.modifiedTime || '')
+        );
+      });
+    } catch (err) {
+      if (err instanceof DriveAuthError) {
+        clearPendingAutosync();
+        setHasDriveToken(false);
+        setCloudSyncState('needs_relogin');
+        setCloudSyncError(err.message);
+        setDriveStatusMessage({
+          text: err.message,
+          isError: true,
+        });
+      } else {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Gagal melakukan Auto Sync ke Google Drive.';
+        setCloudSyncState('error');
+        setCloudSyncError(msg);
+      }
+    } finally {
+      isSyncUploadingRef.current = false;
+      if (pendingResyncRef.current && !isSigningOutRef.current && getCachedDriveToken()) {
+        pendingResyncRef.current = false;
+        void runAutosyncUploadRef.current();
+      }
+    }
+  }, [buildBackupPayloadString, clearPendingAutosync, serializeRootSignature]);
+
+  useEffect(() => {
+    runAutosyncUploadRef.current = runAutosyncUpload;
+  }, [runAutosyncUpload]);
+
+  const pullLatestFromDrive = useCallback(
+    async (accessToken: string) => {
+      if (!accessToken || isSigningOutRef.current) return;
+      clearPendingAutosync();
+      isPullingFromDriveRef.current = true;
+      hasInitialPullCompletedRef.current = false;
+      let shouldScheduleInitialSync = false;
+      setCloudSyncState('pulling');
+      setCloudSyncError(null);
+      setIsDriveLoading(true);
+      try {
+        const [backups, assets] = await Promise.all([
+          listDriveBackups(accessToken),
+          listDriveWebpAssets(accessToken, 'Semua'),
+        ]);
+        setDriveBackups(backups);
+        setDriveAssetsCount(assets.length);
+
+        const foundAutosync = backups.find(
+          (b) => b.name.toLowerCase() === AUTOSYNC_FILENAME.toLowerCase()
+        );
+        autosyncFileIdRef.current = foundAutosync?.id || null;
+
+        if (backups.length === 0) {
+          // No Drive JSON yet — keep local data and let 5s Auto Sync create the initial autosync file
+          lastSyncedJsonRef.current = '';
+          shouldScheduleInitialSync = true;
+          setCloudSyncState('pending');
+          setDriveStatusMessage({
+            text: 'Terhubung ke Google Drive. Belum ada backup JSON — Auto Sync akan membuat cadangan pertama dalam 5 detik.',
+          });
+          return;
+        }
+
+        // Compare top recent JSON backups by newest effective timestamp (modifiedTime vs exportedAt)
+        const candidates = backups.slice(0, 5);
+        let newest: {
+          file: DriveBackupFile;
+          root: StudioRootState;
+          effectiveMs: number;
+        } | null = null;
+
+        for (const file of candidates) {
+          try {
+            const rawText = await loadDriveBackupText(accessToken, file.id);
+            const parsed = JSON.parse(rawText) as unknown;
+            const extracted = parseDriveSnapshotPreserveIds(parsed, file.name);
+            if (!extracted) continue;
+            const modMs = file.modifiedTime ? Date.parse(file.modifiedTime) : 0;
+            const effectiveMs = Math.max(
+              Number.isNaN(modMs) ? 0 : modMs,
+              extracted.exportedAtMs
+            );
+            if (!newest || effectiveMs > newest.effectiveMs) {
+              newest = { file, root: extracted.root, effectiveMs };
+            }
+          } catch (fileErr) {
+            if (fileErr instanceof DriveAuthError) throw fileErr;
+            console.warn('Melewati backup Drive tidak valid:', file.name, fileErr);
+          }
+        }
+
+        if (newest) {
+          const nextProj =
+            newest.root.projects.find((p) => p.id === newest!.root.activeProjectId) ||
+            newest.root.projects[0];
+          const nextProf =
+            nextProj.profiles.find((p) => p.id === nextProj.activeProfileId) ||
+            nextProj.profiles[0];
+
+          const nextSig = serializeRootSignature(newest.root);
+          lastSyncedJsonRef.current = nextSig;
+          latestRootStateRef.current = newest.root;
+          setRootState(newest.root);
+          setSelectedWorkspaceId(nextProj.id);
+          setActiveContentId(nextProf.contents[0]?.id || '');
+          setActiveStoryId(nextProf.stories[0]?.id || '');
+          setActiveSlideIndex(0);
+          setSelectedOverlayId(null);
+          try {
+            const serialized = JSON.stringify(newest.root);
+            setStorageBytes(new Blob([serialized]).size);
+            localStorage.setItem(PROJECTS_STORAGE_KEY, serialized);
+          } catch {}
+          setLastSyncedAt(newest.file.modifiedTime || new Date().toISOString());
+          setCloudSyncState('synced');
+          setSaveStatusText('Tersinkron ke Google Drive');
+          setDriveStatusMessage({
+            text: `Data terbaru berhasil dimuat dari Google Drive (${newest.file.name}).`,
+          });
+        } else {
+          lastSyncedJsonRef.current = '';
+          shouldScheduleInitialSync = true;
+          setCloudSyncState('pending');
+          setDriveStatusMessage({
+            text: 'Backup JSON di Drive tidak terbaca — data lokal dipertahankan dan siap disinkronkan.',
+          });
+        }
+      } catch (err) {
+        if (err instanceof DriveAuthError) {
+          clearPendingAutosync();
+          setHasDriveToken(false);
+          setCloudSyncState('needs_relogin');
+          setCloudSyncError(err.message);
+        } else {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : 'Gagal menarik data terbaru dari Google Drive.';
+          setCloudSyncState('error');
+          setCloudSyncError(msg);
+        }
+        setDriveStatusMessage({
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Gagal menarik data terbaru dari Google Drive.',
+          isError: true,
+        });
+      } finally {
+        isPullingFromDriveRef.current = false;
+        hasInitialPullCompletedRef.current = true;
+        setIsDriveLoading(false);
+        if (shouldScheduleInitialSync && !isSigningOutRef.current && getCachedDriveToken()) {
+          autosyncTimerRef.current = setTimeout(() => {
+            autosyncTimerRef.current = null;
+            void runAutosyncUploadRef.current();
+          }, 5000);
+        }
+      }
+    },
+    [clearPendingAutosync, parseDriveSnapshotPreserveIds, serializeRootSignature]
+  );
+
+  // Auto Sync to Google Drive (5-second debounce after editing stops)
+  useEffect(() => {
+    if (!hydrated || !isGoogleConnected || isSigningOutRef.current) return;
+    if (!hasInitialPullCompletedRef.current || isPullingFromDriveRef.current) return;
+
+    const currentSig = serializeRootSignature(rootState);
+    if (currentSig === lastSyncedJsonRef.current) return;
+
+    if (autosyncTimerRef.current) {
+      clearTimeout(autosyncTimerRef.current);
+    }
+    setCloudSyncState('pending');
+    autosyncTimerRef.current = setTimeout(() => {
+      autosyncTimerRef.current = null;
+      void runAutosyncUpload();
+    }, 5000);
+
+    return () => {
+      if (autosyncTimerRef.current) {
+        clearTimeout(autosyncTimerRef.current);
+        autosyncTimerRef.current = null;
+      }
+    };
+  }, [rootState, hydrated, isGoogleConnected, serializeRootSignature, runAutosyncUpload]);
 
   useEffect(() => {
     const unsubscribe = initGoogleAuth((user, token) => {
       setGoogleUser(user);
-      setHasDriveToken(Boolean(user && token));
+      const connected = Boolean(user && token);
+      setHasDriveToken(connected);
       if (user && token) {
-        void refreshDriveFiles(token);
-      } else {
+        if (!hasInitialPullCompletedRef.current && !isPullingFromDriveRef.current) {
+          void pullLatestFromDrive(token);
+        }
+      } else if (user && !token) {
+        // User signed in via Firebase Auth after refresh, Drive token lives in memory only
+        clearPendingAutosync();
         setDriveBackups([]);
         setDriveAssetsCount(0);
+        setCloudSyncState('needs_relogin');
+      } else {
+        clearPendingAutosync();
+        hasInitialPullCompletedRef.current = false;
+        autosyncFileIdRef.current = null;
+        lastSyncedJsonRef.current = '';
+        setDriveBackups([]);
+        setDriveAssetsCount(0);
+        setCloudSyncState('offline');
+        setLastSyncedAt(null);
       }
     });
     return () => unsubscribe();
-  }, [refreshDriveFiles]);
+  }, [clearPendingAutosync, pullLatestFromDrive]);
 
   const updateActiveProject = useCallback(
     (updater: (prev: ProjectWorkspace) => ProjectWorkspace) => {
@@ -904,22 +1292,20 @@ export default function NarrativeStudioApp() {
     setActiveSlideIndex(0);
     setSelectedOverlayId(null);
     setContentFilter('all');
-    setStudioMode('profile_view');
+    setStudioMode('workspace');
     setProfileViewTab('highlights');
   };
 
-  // Google Sign-In / Sign-Out (with confirm-and-clear all local data)
+  // Google Sign-In / Sign-Out (auto-pull newest Drive JSON on login, confirm-and-clear all local data on logout)
   const handleGoogleSignIn = async () => {
     setIsSigningIn(true);
     setDriveStatusMessage(null);
+    setCloudSyncError(null);
     try {
       const { user, accessToken } = await signInWithGoogleDrive();
       setGoogleUser(user);
       setHasDriveToken(true);
-      setDriveStatusMessage({
-        text: `Terhubung ke Google Drive (${user.email || user.displayName}). Foto otomatis tersimpan rapi per kategori.`,
-      });
-      await refreshDriveFiles(accessToken);
+      await pullLatestFromDrive(accessToken);
     } catch (err) {
       setDriveStatusMessage({
         text:
@@ -938,21 +1324,33 @@ export default function NarrativeStudioApp() {
   };
 
   const executeGoogleSignOutAndClear = async () => {
-    await signOutGoogle();
-    setGoogleUser(null);
-    setHasDriveToken(false);
-    setDriveBackups([]);
-    setDriveAssetsCount(0);
-    setAssetPickerOpen(false);
-    setBackupModalOpen(false);
-    setProfileBankOpen(false);
-    setProjectManagerOpen(false);
-    setDriveReorganizeResult(null);
-    executeResetDefault();
-    setSaveStatusText('Data lokal dibersihkan (placeholder)');
-    setDriveStatusMessage({
-      text: 'Anda telah keluar dari Google dan seluruh data lokal dibersihkan kembali ke placeholder.',
-    });
+    isSigningOutRef.current = true;
+    clearPendingAutosync();
+    hasInitialPullCompletedRef.current = false;
+    autosyncFileIdRef.current = null;
+    lastSyncedJsonRef.current = '';
+    try {
+      await signOutGoogle();
+    } finally {
+      setGoogleUser(null);
+      setHasDriveToken(false);
+      setDriveBackups([]);
+      setDriveAssetsCount(0);
+      setAssetPickerOpen(false);
+      setBackupModalOpen(false);
+      setProfileBankOpen(false);
+      setProjectManagerOpen(false);
+      setDriveReorganizeResult(null);
+      setCloudSyncState('offline');
+      setCloudSyncError(null);
+      setLastSyncedAt(null);
+      executeResetDefault();
+      setSaveStatusText('Data lokal dibersihkan (placeholder)');
+      setDriveStatusMessage({
+        text: 'Anda telah keluar dari Google dan seluruh data lokal dibersihkan kembali ke placeholder.',
+      });
+      isSigningOutRef.current = false;
+    }
   };
 
   // Apply image + optional Drive file ID to exact slot (profile, highlight, content slide, story)
@@ -1968,7 +2366,8 @@ export default function NarrativeStudioApp() {
             href="#"
             onClick={(e) => {
               e.preventDefault();
-              setStudioMode('profile_view');
+              setSelectedWorkspaceId(activeProject.id);
+              setStudioMode('workspace');
               setMobileView('edit');
             }}
             className="font-[family-name:var(--font-jakarta)] text-[13px] sm:text-[17px] font-bold tracking-tight text-[#1C1C1E] truncate shrink-0"
@@ -2113,6 +2512,10 @@ export default function NarrativeStudioApp() {
           projects={rootState.projects}
           activeProjectId={activeProject.id}
           selectedWorkspaceId={selectedWorkspaceId || activeProject.id}
+          isGoogleLoggedIn={Boolean(googleUser)}
+          cloudSyncState={cloudSyncState}
+          lastSyncedAt={lastSyncedAt}
+          syncErrorText={cloudSyncError}
           onSelectWorkspace={setSelectedWorkspaceId}
           onOpenInEditor={handleOpenWorkspaceInEditor}
           onCreateProject={handleCreateProject}
@@ -2126,6 +2529,7 @@ export default function NarrativeStudioApp() {
             setPendingConfirm({ type: 'delete_project', projectId })
           }
           onOpenInfoBackup={openInfoBackup}
+          onReconnectDrive={() => void handleGoogleSignIn()}
         />
       ) : (
       <main className="flex-1 max-w-[1920px] w-full mx-auto px-4 sm:px-6 xl:px-8 py-5 pb-24 lg:pb-8 grid grid-cols-1 lg:grid-cols-[285px_minmax(0,1fr)_410px] xl:grid-cols-[310px_minmax(0,1fr)_430px] gap-5 xl:gap-6 items-start">

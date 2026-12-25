@@ -20,6 +20,14 @@ import { blobToDataUrl } from './webp';
 
 export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 export const APP_FOLDER_NAME = 'Narrative Studio — Fake IG';
+export const AUTOSYNC_FILENAME = 'narrative_studio_autosync.json';
+
+export class DriveAuthError extends Error {
+  constructor(message = 'Sesi Google Drive berakhir. Silakan masuk ulang dengan Google.') {
+    super(message);
+    this.name = 'DriveAuthError';
+  }
+}
 export const DRIVE_ASSET_CATEGORIES: DriveAssetCategory[] = [
   'Photo Profile',
   'Highlights',
@@ -147,7 +155,7 @@ async function driveJsonFetch<T>(
     if (res.status === 401) {
       cachedAccessToken = null;
       clearMemoryCaches();
-      throw new Error('Sesi Google Drive berakhir. Silakan masuk ulang dengan Google.');
+      throw new DriveAuthError();
     }
     throw new Error(`Google Drive API error (${res.status}): ${errText || res.statusText}`);
   }
@@ -345,7 +353,16 @@ export async function saveWorkspaceBackupToDrive(
       }
     );
     if (!res.ok) {
-      throw new Error(`Gagal memperbarui backup di Google Drive (${res.status})`);
+      if (res.status === 401) {
+        cachedAccessToken = null;
+        clearMemoryCaches();
+        throw new DriveAuthError();
+      }
+      const err = new Error(`Gagal memperbarui backup di Google Drive (${res.status})`) as Error & {
+        status?: number;
+      };
+      err.status = res.status;
+      throw err;
     }
     return res.json() as Promise<DriveBackupFile>;
   }
@@ -372,9 +389,46 @@ export async function saveWorkspaceBackupToDrive(
     }
   );
   if (!res.ok) {
+    if (res.status === 401) {
+      cachedAccessToken = null;
+      clearMemoryCaches();
+      throw new DriveAuthError();
+    }
     throw new Error(`Gagal menyimpan backup ke Google Drive (${res.status})`);
   }
   return res.json() as Promise<DriveBackupFile>;
+}
+
+export async function saveAutosyncBackupToDrive(
+  token: string,
+  jsonContent: string,
+  existingFileId?: string | null
+): Promise<DriveBackupFile> {
+  if (existingFileId) {
+    try {
+      return await saveWorkspaceBackupToDrive(
+        token,
+        AUTOSYNC_FILENAME,
+        jsonContent,
+        existingFileId
+      );
+    } catch (err) {
+      if (err instanceof DriveAuthError) throw err;
+      const status = (err as { status?: number } | null)?.status;
+      if (status !== 404) throw err;
+    }
+  }
+
+  const backupsFolderId = await ensureDriveSubfolder(token, 'Backups');
+  const escaped = AUTOSYNC_FILENAME.replace(/'/g, "\\'");
+  const query = `name = '${escaped}' and '${backupsFolderId}' in parents and trashed = false`;
+  const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+    query
+  )}&orderBy=modifiedTime desc&fields=files(id,name,modifiedTime,size)&pageSize=5`;
+  const found = await driveJsonFetch<{ files?: DriveBackupFile[] }>(url, token);
+  const targetId = found.files && found.files.length > 0 ? found.files[0].id : undefined;
+
+  return saveWorkspaceBackupToDrive(token, AUTOSYNC_FILENAME, jsonContent, targetId);
 }
 
 export async function listDriveBackups(token: string): Promise<DriveBackupFile[]> {
@@ -475,6 +529,11 @@ export async function loadDriveBackupText(
     }
   );
   if (!res.ok) {
+    if (res.status === 401) {
+      cachedAccessToken = null;
+      clearMemoryCaches();
+      throw new DriveAuthError();
+    }
     throw new Error(`Gagal mengunduh file backup dari Google Drive (${res.status})`);
   }
   return res.text();

@@ -15,13 +15,17 @@ import {
   RotateCcw,
   FolderOpen,
 } from 'lucide-react';
-import type { InfoBackupTab, ProjectWorkspace } from '@/types/profile';
+import type { CloudSyncState, InfoBackupTab, ProjectWorkspace } from '@/types/profile';
 import { WORKSPACE_ACCENT_COLORS } from '@/lib/defaults';
 
 interface WorkspaceViewProps {
   projects: ProjectWorkspace[];
   activeProjectId: string;
   selectedWorkspaceId: string;
+  isGoogleLoggedIn?: boolean;
+  cloudSyncState?: CloudSyncState;
+  lastSyncedAt?: string | null;
+  syncErrorText?: string | null;
   onSelectWorkspace: (projectId: string) => void;
   onOpenInEditor: (projectId: string) => void;
   onCreateProject: (name: string) => void;
@@ -34,6 +38,7 @@ interface WorkspaceViewProps {
   onRequestResetProject: (projectId: string) => void;
   onRequestDeleteProject: (projectId: string) => void;
   onOpenInfoBackup: (tab: InfoBackupTab) => void;
+  onReconnectDrive?: () => void;
 }
 
 function getWorkspaceCounts(proj: ProjectWorkspace) {
@@ -82,6 +87,10 @@ export default function WorkspaceView({
   projects,
   activeProjectId,
   selectedWorkspaceId,
+  isGoogleLoggedIn = false,
+  cloudSyncState = 'offline',
+  lastSyncedAt = null,
+  syncErrorText = null,
   onSelectWorkspace,
   onOpenInEditor,
   onCreateProject,
@@ -91,6 +100,7 @@ export default function WorkspaceView({
   onRequestResetProject,
   onRequestDeleteProject,
   onOpenInfoBackup,
+  onReconnectDrive,
 }: WorkspaceViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [isCreating, setIsCreating] = useState(false);
@@ -157,32 +167,84 @@ export default function WorkspaceView({
     setRenameDraft('');
   };
 
+  const formattedSyncTime = useMemo(() => {
+    if (!lastSyncedAt) return '';
+    const d = new Date(lastSyncedAt);
+    if (Number.isNaN(d.getTime())) return '';
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }, [lastSyncedAt]);
+
   return (
     <div className="flex-1 max-w-[1920px] w-full mx-auto px-4 sm:px-6 xl:px-8 py-5 pb-20 lg:pb-8 space-y-5">
-      {/* FULL-WIDTH WARNING CARD (ONLY ON WORKSPACE PAGE) */}
-      <div
-        role="region"
-        aria-label="Informasi Penyimpanan"
-        className="w-full rounded-2xl bg-[#FEF9C3] border border-[#EAB308]/45 px-4 py-3.5 sm:px-5 text-[#1C1C1E] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-      >
-        <div className="flex items-start gap-2.5 min-w-0">
-          <AlertTriangle className="w-4.5 h-4.5 text-[#1C1C1E] shrink-0 mt-0.5" />
-          <p className="text-[13.5px] leading-relaxed text-[#1C1C1E]">
-            <strong>Penting:</strong> Aplikasi ini menyimpan seluruh draf di{' '}
-            <strong>Local Storage</strong> browser perangkat ini (dapat hilang jika
-            cache browser dibersihkan atau berganti perangkat). Masuk dengan{' '}
-            <strong>akun Google</strong> untuk mencadangkan data ke Google Drive
-            atau simpan file cadangan JSON secara berkala.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => onOpenInfoBackup('storage')}
-          className="text-[13px] font-semibold text-[#1C1C1E] underline underline-offset-2 hover:opacity-70 transition-opacity whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer pl-7 sm:pl-0"
+      {/* FULL-WIDTH WARNING CARD (ONLY WHEN NOT LOGGED IN) */}
+      {!isGoogleLoggedIn && (
+        <div
+          role="region"
+          aria-label="Informasi Penyimpanan"
+          className="w-full rounded-2xl bg-[#FEF9C3] border border-[#EAB308]/45 px-4 py-3.5 sm:px-5 text-[#1C1C1E] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          Baca selengkapnya
-        </button>
-      </div>
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertTriangle className="w-4.5 h-4.5 text-[#1C1C1E] shrink-0 mt-0.5" />
+            <p className="text-[13.5px] leading-relaxed text-[#1C1C1E]">
+              <strong>Penting:</strong> Aplikasi ini menyimpan seluruh draf di{' '}
+              <strong>Local Storage</strong> browser perangkat ini (dapat hilang jika
+              cache browser dibersihkan atau berganti perangkat). Masuk dengan{' '}
+              <strong>akun Google</strong> untuk mencadangkan data ke Google Drive
+              atau simpan file cadangan JSON secara berkala.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenInfoBackup('storage')}
+            className="text-[13px] font-semibold text-[#1C1C1E] underline underline-offset-2 hover:opacity-70 transition-opacity whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer pl-7 sm:pl-0"
+          >
+            Baca selengkapnya
+          </button>
+        </div>
+      )}
+
+      {/* Subtle one-line cloud sync feedback when logged in */}
+      {isGoogleLoggedIn && cloudSyncState !== 'offline' && (
+        <div
+          aria-live="polite"
+          className={`flex flex-wrap items-center justify-between gap-2 px-1 text-[13px] ${
+            cloudSyncState === 'error'
+              ? 'text-[#FF3B30]'
+              : cloudSyncState === 'needs_relogin'
+              ? 'text-[#9A6700]'
+              : 'text-[#636366]'
+          }`}
+        >
+          <span>
+            {cloudSyncState === 'pulling' &&
+              'Menarik data terbaru dari Google Drive…'}
+            {cloudSyncState === 'pending' &&
+              'Perubahan terdeteksi — Auto Sync ke Google Drive dalam 5 detik.'}
+            {cloudSyncState === 'syncing' &&
+              'Menyinkronkan ke Google Drive…'}
+            {cloudSyncState === 'synced' &&
+              `Tersinkron otomatis ke Google Drive${
+                formattedSyncTime ? ` · ${formattedSyncTime}` : ''
+              }`}
+            {cloudSyncState === 'needs_relogin' &&
+              'Sesi akses Google Drive berakhir setelah refresh atau 1 jam. Hubungkan ulang agar Auto Sync aktif kembali.'}
+            {cloudSyncState === 'error' &&
+              (syncErrorText || 'Gagal menyinkronkan ke Google Drive.')}
+          </span>
+          {(cloudSyncState === 'needs_relogin' || cloudSyncState === 'error') &&
+            onReconnectDrive && (
+              <button
+                type="button"
+                onClick={onReconnectDrive}
+                className="font-semibold text-[#007AFF] hover:underline underline-offset-2 whitespace-nowrap cursor-pointer"
+              >
+                Hubungkan ulang Google Drive
+              </button>
+            )}
+        </div>
+      )}
 
       {/* 2-COLUMN WORKSPACE LAYOUT */}
       <div className="grid grid-cols-1 lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] gap-5 xl:gap-6 items-start">

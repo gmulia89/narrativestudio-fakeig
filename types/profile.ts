@@ -250,3 +250,13 @@ export interface DriveReorganizeResult {
   removedFolders: number;
   details: string[];
 }
+
+export type CloudSyncState =
+  | 'offline'
+  | 'pulling'
+  | 'pending'
+  | 'syncing'
+  | 'synced'
+  | 'needs_relogin'
+  | 'error';
+
