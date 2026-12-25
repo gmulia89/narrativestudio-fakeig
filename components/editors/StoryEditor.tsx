@@ -15,6 +15,11 @@ import {
   Eye,
   MessageCircle,
   Code2,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  RotateCcw,
+  Crosshair,
 } from 'lucide-react';
 import type {
   FontClass,
@@ -29,6 +34,7 @@ import type {
   StoryViewerMode,
 } from '@/types/profile';
 import {
+  FONT_OPTIONS,
   STORY_GRADIENTS,
   STORY_SOLID_COLORS,
   createSolidPlaceholderDataUrl,
@@ -38,14 +44,38 @@ import CupertinoSwitch from '@/components/CupertinoSwitch';
 import PhoneAppearanceEditor from '@/components/editors/PhoneAppearanceEditor';
 import EmbedHtmlEditor from '@/components/editors/EmbedHtmlEditor';
 
+const TEXT_COLOR_SWATCHES = [
+  '#FFFFFF',
+  '#1C1C1E',
+  '#007AFF',
+  '#FF3B30',
+  '#FF9500',
+  '#34C759',
+  '#AF52DE',
+  '#FF2D55',
+];
+
+const BG_COLOR_SWATCHES = [
+  '#000000',
+  '#FFFFFF',
+  '#007AFF',
+  '#FF3B30',
+  '#FF9500',
+  '#34C759',
+  '#5856D6',
+  '#EC4899',
+];
+
 export type StoryEditorTab = 'media' | 'header' | 'appearance' | 'embed';
 
 interface StoryEditorProps {
   profileState: IGProfileState;
   story: StoryItem;
   activeTab: StoryEditorTab;
+  selectedOverlayId?: string | null;
   isGoogleConnected: boolean;
   onChangeTab: (tab: StoryEditorTab) => void;
+  onSelectOverlay?: (id: string | null) => void;
   onUpdateStory: (patch: Partial<StoryItem>) => void;
   onUpdateFont: (fontClass: FontClass) => void;
   onUpdateTheme: (theme: ProfileTheme) => void;
@@ -59,8 +89,10 @@ export default function StoryEditor({
   profileState,
   story,
   activeTab,
+  selectedOverlayId,
   isGoogleConnected,
   onChangeTab,
+  onSelectOverlay,
   onUpdateStory,
   onUpdateFont,
   onUpdateTheme,
@@ -78,13 +110,19 @@ export default function StoryEditor({
       id: `txt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       text: 'Teks cerita baru',
       style: 'bubble_light',
-      color: '#FFFFFF',
+      color: '#1C1C1E',
+      bgColor: '#FFFFFF',
+      bgOpacity: 95,
+      fontClass: '',
       size: 'md',
+      fontSizePx: 14,
       align: 'center',
+      rotationDeg: 0,
       xPercent: 50,
       yPercent: Math.min(78, 36 + story.textOverlays.length * 14),
     };
     onUpdateStory({ textOverlays: [...story.textOverlays, newOv] });
+    onSelectOverlay?.(newOv.id);
   };
 
   const handleUpdateOverlay = (id: string, patch: Partial<StoryTextOverlay>) => {
@@ -99,6 +137,9 @@ export default function StoryEditor({
     onUpdateStory({
       textOverlays: story.textOverlays.filter((ov) => ov.id !== id),
     });
+    if (selectedOverlayId === id) {
+      onSelectOverlay?.(null);
+    }
   };
 
   return (
@@ -278,7 +319,7 @@ export default function StoryEditor({
               <button
                 type="button"
                 onClick={handleAddOverlay}
-                className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-full transition-colors"
+                className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-full transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Tambah Teks</span>
@@ -291,92 +332,399 @@ export default function StoryEditor({
               </p>
             ) : (
               <div className="space-y-3">
-                {story.textOverlays.map((ov, idx) => (
-                  <div
-                    key={ov.id}
-                    className="p-3.5 rounded-2xl bg-[#F2F2F7]/65 border border-black/[0.05] space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-[#636366] tabular-nums">
-                        Teks #{idx + 1}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveOverlay(ov.id)}
-                        className="p-1.5 text-[#FF3B30] hover:bg-[#FF3B30]/10 rounded-full"
-                        aria-label="Hapus teks"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                <p className="text-[11px] text-[#8E8E93] leading-snug">
+                  Tip: Seret langsung teks di layar pratinjau untuk peletakan bebas dengan garis bantu tengah (snap).
+                </p>
+
+                {story.textOverlays.map((ov, idx) => {
+                  const isSelected = selectedOverlayId === ov.id;
+                  const sizePx =
+                    typeof ov.fontSizePx === 'number' && ov.fontSizePx > 0
+                      ? ov.fontSizePx
+                      : ov.size === 'sm'
+                      ? 12
+                      : ov.size === 'lg'
+                      ? 18
+                      : 14;
+                  const rotationDeg = typeof ov.rotationDeg === 'number' ? ov.rotationDeg : 0;
+                  const bgOpacity = typeof ov.bgOpacity === 'number' ? ov.bgOpacity : 85;
+                  const bgColor = ov.bgColor || '#000000';
+                  const textColor = ov.color || (ov.style === 'bubble_light' ? '#1C1C1E' : '#FFFFFF');
+
+                  const handleStyleChange = (nextStyle: StoryTextStyle) => {
+                    const patch: Partial<StoryTextOverlay> = { style: nextStyle };
+                    if (nextStyle === 'bubble_light' && textColor.toUpperCase() === '#FFFFFF') {
+                      patch.color = '#1C1C1E';
+                    } else if (
+                      (nextStyle === 'bubble_dark' ||
+                        nextStyle === 'accent' ||
+                        nextStyle === 'clean') &&
+                      textColor.toUpperCase() === '#1C1C1E'
+                    ) {
+                      patch.color = '#FFFFFF';
+                    }
+                    if (nextStyle === 'custom') {
+                      patch.bgColor = ov.bgColor || '#000000';
+                      patch.bgOpacity = typeof ov.bgOpacity === 'number' ? ov.bgOpacity : 85;
+                    }
+                    handleUpdateOverlay(ov.id, patch);
+                  };
+
+                  return (
+                    <div
+                      key={ov.id}
+                      onClick={() => onSelectOverlay?.(ov.id)}
+                      className={`p-3.5 rounded-2xl border space-y-3 transition-all ${
+                        isSelected
+                          ? 'bg-[#007AFF]/[0.05] border-[#007AFF]/50 shadow-[0_1px_6px_rgba(0,122,255,0.08)]'
+                          : 'bg-[#F2F2F7]/65 border-black/[0.05]'
+                      }`}
+                    >
+                      {/* Header Row */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[11px] font-semibold tabular-nums ${
+                            isSelected ? 'text-[#007AFF]' : 'text-[#636366]'
+                          }`}
+                        >
+                          Teks #{idx + 1}
+                          {isSelected ? ' · Aktif' : ''}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleUpdateOverlay(ov.id, { xPercent: 50, yPercent: 50 });
+                            }}
+                            title="Pusatkan teks di tengah Story"
+                            className="min-h-[28px] inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-black/[0.08] text-[10.5px] font-semibold text-[#3C3C43] hover:text-[#007AFF] hover:border-[#007AFF]/40 cursor-pointer"
+                          >
+                            <Crosshair className="w-3 h-3" />
+                            <span>Pusatkan</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveOverlay(ov.id);
+                            }}
+                            className="p-1.5 text-[#FF3B30] hover:bg-[#FF3B30]/10 rounded-full cursor-pointer"
+                            aria-label="Hapus teks"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Text Content */}
+                      <textarea
+                        rows={2}
+                        value={ov.text}
+                        onChange={(e) => handleUpdateOverlay(ov.id, { text: e.target.value })}
+                        placeholder="Tulis teks Story..."
+                        className="w-full px-3 py-2 text-xs bg-white border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:outline-none focus:border-[#007AFF]"
+                      />
+
+                      {/* Row 1: Style Latar & Font */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[10.5px] font-semibold text-[#636366] mb-1">
+                            Gaya Latar
+                          </label>
+                          <select
+                            value={ov.style}
+                            onChange={(e) =>
+                              handleStyleChange(e.target.value as StoryTextStyle)
+                            }
+                            className="w-full px-2.5 py-2 text-xs font-medium bg-white border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:outline-none focus:border-[#007AFF]"
+                          >
+                            <option value="bubble_light">Bubble Putih</option>
+                            <option value="bubble_dark">Bubble Gelap</option>
+                            <option value="accent">Bubble Biru</option>
+                            <option value="custom">Warna Latar Kustom</option>
+                            <option value="clean">Tanpa Kotak</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10.5px] font-semibold text-[#636366] mb-1">
+                            Font Teks
+                          </label>
+                          <select
+                            value={ov.fontClass || ''}
+                            onChange={(e) =>
+                              handleUpdateOverlay(ov.id, {
+                                fontClass: e.target.value as FontClass | '',
+                              })
+                            }
+                            className="w-full px-2.5 py-2 text-xs font-medium bg-white border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:outline-none focus:border-[#007AFF]"
+                          >
+                            <option value="">Ikuti Font Story</option>
+                            {FONT_OPTIONS.map((f) => (
+                              <option key={f.value} value={f.value}>
+                                {f.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Custom Background Controls */}
+                      {ov.style === 'custom' && (
+                        <div className="p-2.5 rounded-xl bg-white border border-black/[0.06] space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[10.5px] font-semibold text-[#636366]">
+                              Warna Latar
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {BG_COLOR_SWATCHES.map((hex) => {
+                                const active = bgColor.toLowerCase() === hex.toLowerCase();
+                                return (
+                                  <button
+                                    key={hex}
+                                    type="button"
+                                    onClick={() => handleUpdateOverlay(ov.id, { bgColor: hex })}
+                                    style={{ backgroundColor: hex }}
+                                    aria-label={`Latar ${hex}`}
+                                    className={`w-5 h-5 rounded-full border border-black/15 cursor-pointer ${
+                                      active ? 'ring-2 ring-offset-1 ring-[#007AFF]' : ''
+                                    }`}
+                                  />
+                                );
+                              })}
+                              <input
+                                type="color"
+                                value={bgColor.startsWith('#') ? bgColor : '#000000'}
+                                onChange={(e) =>
+                                  handleUpdateOverlay(ov.id, { bgColor: e.target.value })
+                                }
+                                aria-label="Warna latar kustom"
+                                className="w-6 h-6 rounded-full border border-black/15 cursor-pointer bg-white p-0.5"
+                              />
+                            </div>
+                          </div>
+                          <label className="flex items-center gap-2 text-[10.5px] text-[#636366]">
+                            <span className="w-16 shrink-0 font-medium">Opasitas</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={bgOpacity}
+                              onChange={(e) =>
+                                handleUpdateOverlay(ov.id, {
+                                  bgOpacity: Number(e.target.value),
+                                })
+                              }
+                              className="flex-1 accent-[#007AFF]"
+                            />
+                            <span className="w-9 text-right font-mono tabular-nums text-[#1C1C1E]">
+                              {bgOpacity}%
+                            </span>
+                          </label>
+                        </div>
+                      )}
+
+                      {/* Row 2: Warna Teks & Align */}
+                      <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="space-y-1">
+                          <span className="block text-[10.5px] font-semibold text-[#636366]">
+                            Warna Teks
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {TEXT_COLOR_SWATCHES.map((hex) => {
+                              const active = textColor.toLowerCase() === hex.toLowerCase();
+                              return (
+                                <button
+                                  key={hex}
+                                  type="button"
+                                  onClick={() => handleUpdateOverlay(ov.id, { color: hex })}
+                                  style={{ backgroundColor: hex }}
+                                  aria-label={`Warna teks ${hex}`}
+                                  className={`w-6 h-6 rounded-full border border-black/15 cursor-pointer ${
+                                    active ? 'ring-2 ring-offset-1 ring-[#007AFF]' : ''
+                                  }`}
+                                />
+                              );
+                            })}
+                            <input
+                              type="color"
+                              value={textColor.startsWith('#') ? textColor : '#FFFFFF'}
+                              onChange={(e) =>
+                                handleUpdateOverlay(ov.id, { color: e.target.value })
+                              }
+                              aria-label="Warna teks kustom"
+                              className="w-6 h-6 rounded-full border border-black/15 cursor-pointer bg-white p-0.5"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <span className="block text-[10.5px] font-semibold text-[#636366]">
+                            Perataan
+                          </span>
+                          <div className="flex items-center bg-white border border-black/[0.08] p-[2px] rounded-lg">
+                            {(
+                              [
+                                { id: 'left', icon: AlignLeft, label: 'Rata kiri' },
+                                { id: 'center', icon: AlignCenter, label: 'Rata tengah' },
+                                { id: 'right', icon: AlignRight, label: 'Rata kanan' },
+                              ] as const
+                            ).map((a) => {
+                              const Icon = a.icon;
+                              const active = (ov.align || 'center') === a.id;
+                              return (
+                                <button
+                                  key={a.id}
+                                  type="button"
+                                  onClick={() => handleUpdateOverlay(ov.id, { align: a.id })}
+                                  aria-label={a.label}
+                                  title={a.label}
+                                  className={`w-8 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                                    active
+                                      ? 'bg-[#007AFF] text-white'
+                                      : 'text-[#636366] hover:text-[#1C1C1E]'
+                                  }`}
+                                >
+                                  <Icon className="w-3.5 h-3.5" />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Row 3: Ukuran Teks & Rotasi */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="font-semibold text-[#636366]">Ukuran</span>
+                            <div className="flex items-center gap-1">
+                              {[
+                                { label: 'S', px: 12 },
+                                { label: 'M', px: 16 },
+                                { label: 'L', px: 22 },
+                                { label: 'XL', px: 28 },
+                              ].map((p) => (
+                                <button
+                                  key={p.label}
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateOverlay(ov.id, {
+                                      fontSizePx: p.px,
+                                      size: p.px <= 13 ? 'sm' : p.px >= 20 ? 'lg' : 'md',
+                                    })
+                                  }
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                                    sizePx === p.px
+                                      ? 'bg-[#007AFF] text-white'
+                                      : 'bg-white text-[#636366] border border-black/[0.06]'
+                                  }`}
+                                >
+                                  {p.label}
+                                </button>
+                              ))}
+                              <span className="ml-1 font-mono tabular-nums text-[#1C1C1E]">
+                                {sizePx}px
+                              </span>
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={10}
+                            max={42}
+                            value={sizePx}
+                            onChange={(e) => {
+                              const nextPx = Number(e.target.value);
+                              handleUpdateOverlay(ov.id, {
+                                fontSizePx: nextPx,
+                                size: nextPx <= 13 ? 'sm' : nextPx >= 20 ? 'lg' : 'md',
+                              });
+                            }}
+                            className="w-full accent-[#007AFF]"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="font-semibold text-[#636366]">Rotasi</span>
+                            <div className="flex items-center gap-1.5">
+                              {rotationDeg !== 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateOverlay(ov.id, { rotationDeg: 0 })
+                                  }
+                                  title="Reset rotasi 0°"
+                                  className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#007AFF] cursor-pointer"
+                                >
+                                  <RotateCcw className="w-2.5 h-2.5" />
+                                  <span>0°</span>
+                                </button>
+                              )}
+                              <span className="font-mono tabular-nums text-[#1C1C1E]">
+                                {rotationDeg}°
+                              </span>
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={-45}
+                            max={45}
+                            value={rotationDeg}
+                            onChange={(e) =>
+                              handleUpdateOverlay(ov.id, {
+                                rotationDeg: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-[#007AFF]"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 4: Fine-tune Position X / Y */}
+                      <div className="grid grid-cols-2 gap-3 pt-1 border-t border-black/[0.05]">
+                        <label className="flex items-center gap-1.5 text-[10.5px] text-[#636366]">
+                          <span className="font-semibold w-3">X</span>
+                          <input
+                            type="range"
+                            min={6}
+                            max={94}
+                            step={0.5}
+                            value={ov.xPercent}
+                            onChange={(e) =>
+                              handleUpdateOverlay(ov.id, {
+                                xPercent: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-[#007AFF]"
+                          />
+                          <span className="font-mono tabular-nums w-8 text-right text-[#1C1C1E]">
+                            {Math.round(ov.xPercent)}%
+                          </span>
+                        </label>
+                        <label className="flex items-center gap-1.5 text-[10.5px] text-[#636366]">
+                          <span className="font-semibold w-3">Y</span>
+                          <input
+                            type="range"
+                            min={6}
+                            max={94}
+                            step={0.5}
+                            value={ov.yPercent}
+                            onChange={(e) =>
+                              handleUpdateOverlay(ov.id, {
+                                yPercent: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-[#007AFF]"
+                          />
+                          <span className="font-mono tabular-nums w-8 text-right text-[#1C1C1E]">
+                            {Math.round(ov.yPercent)}%
+                          </span>
+                        </label>
+                      </div>
                     </div>
-                    <textarea
-                      rows={2}
-                      value={ov.text}
-                      onChange={(e) => handleUpdateOverlay(ov.id, { text: e.target.value })}
-                      placeholder="Tulis teks Story..."
-                      className="w-full px-3 py-2 text-xs bg-white border border-black/[0.08] rounded-xl text-[#1C1C1E] focus:outline-none focus:border-[#007AFF]"
-                    />
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      <select
-                        value={ov.style}
-                        onChange={(e) =>
-                          handleUpdateOverlay(ov.id, {
-                            style: e.target.value as StoryTextStyle,
-                          })
-                        }
-                        className="px-2.5 py-2 text-xs bg-white border border-black/[0.08] rounded-xl text-[#1C1C1E]"
-                      >
-                        <option value="bubble_light">Bubble Putih</option>
-                        <option value="bubble_dark">Bubble Gelap</option>
-                        <option value="accent">Bubble Biru</option>
-                        <option value="clean">Tanpa Kotak</option>
-                      </select>
-                      <select
-                        value={ov.size}
-                        onChange={(e) =>
-                          handleUpdateOverlay(ov.id, {
-                            size: e.target.value as 'sm' | 'md' | 'lg',
-                          })
-                        }
-                        className="px-2.5 py-2 text-xs bg-white border border-black/[0.08] rounded-xl text-[#1C1C1E]"
-                      >
-                        <option value="sm">Kecil</option>
-                        <option value="md">Sedang</option>
-                        <option value="lg">Besar</option>
-                      </select>
-                      <label className="flex items-center gap-1.5 text-[11px] text-[#636366]">
-                        <span>Y</span>
-                        <input
-                          type="range"
-                          min={16}
-                          max={84}
-                          value={ov.yPercent}
-                          onChange={(e) =>
-                            handleUpdateOverlay(ov.id, {
-                              yPercent: Number(e.target.value),
-                            })
-                          }
-                          className="w-full accent-[#007AFF]"
-                        />
-                      </label>
-                      <label className="flex items-center gap-1.5 text-[11px] text-[#636366]">
-                        <span>X</span>
-                        <input
-                          type="range"
-                          min={15}
-                          max={85}
-                          value={ov.xPercent}
-                          onChange={(e) =>
-                            handleUpdateOverlay(ov.id, {
-                              xPercent: Number(e.target.value),
-                            })
-                          }
-                          className="w-full accent-[#007AFF]"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

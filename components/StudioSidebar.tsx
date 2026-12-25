@@ -147,10 +147,10 @@ export default function StudioSidebar({
     studioMode === 'profiles' || studioMode === 'profile_view';
 
   const headerTitle = isProfileListMode
-    ? 'Daftar Profil'
+    ? 'Daftar Profile'
     : studioMode === 'content'
     ? 'Daftar Konten'
-    : 'Proyek Story';
+    : 'Daftar Story';
 
   const headerCount = isProfileListMode
     ? `${profiles.length}`
@@ -215,7 +215,7 @@ export default function StudioSidebar({
           <div className="flex items-center gap-2">
             <Users className="w-3.5 h-3.5 text-[#8E8E93] shrink-0" />
             <select
-              aria-label="Pilih Profil / Kontak"
+              aria-label="Pilih Profile / Kontak"
               value={activeProfile.id}
               onChange={(e) => {
                 onSelectProfile(e.target.value);
@@ -225,7 +225,7 @@ export default function StudioSidebar({
             >
               {profiles.map((p, idx) => (
                 <option key={p.id} value={p.id}>
-                  @{p.profile.username || `profil_${idx + 1}`} —{' '}
+                  @{p.profile.username || `profile_${idx + 1}`} —{' '}
                   {p.profile.displayName || `Karakter ${idx + 1}`}
                 </option>
               ))}
@@ -242,7 +242,7 @@ export default function StudioSidebar({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={
               isProfileListMode
-                ? 'Cari profil...'
+                ? 'Cari profile...'
                 : studioMode === 'content'
                 ? 'Cari caption atau tanggal...'
                 : 'Cari judul atau musik...'
@@ -304,7 +304,7 @@ export default function StudioSidebar({
         {isProfileListMode &&
           (filteredProfiles.length === 0 ? (
             <div className="py-10 px-4 text-center text-xs text-[#8E8E93]">
-              Tidak ada profil yang cocok.
+              Tidak ada profile yang cocok.
             </div>
           ) : (
             filteredProfiles.map((p, idx) => {
@@ -314,7 +314,7 @@ export default function StudioSidebar({
                 : createSolidPlaceholderDataUrl(96, 96, '#CBD5E1');
               const handle = p.profile.username
                 ? `@${p.profile.username}`
-                : `@profil_${idx + 1}`;
+                : `@profile_${idx + 1}`;
               const display = p.profile.displayName || `Karakter ${idx + 1}`;
               const pFeeds = getContentsByKind(p, 'feed').length;
               const pReels = getContentsByKind(p, 'reel').length;
@@ -371,7 +371,7 @@ export default function StudioSidebar({
                       <button
                         type="button"
                         onClick={() => onDuplicateProfile(p.id)}
-                        aria-label="Duplikat profil"
+                        aria-label="Duplikat profile"
                         title="Duplikat"
                         className="w-7 h-7 rounded-full flex items-center justify-center text-[#636366] hover:bg-black/[0.06] cursor-pointer"
                       >
@@ -381,7 +381,7 @@ export default function StudioSidebar({
                         <button
                           type="button"
                           onClick={() => onRequestDeleteProfile(p.id)}
-                          aria-label="Hapus profil"
+                          aria-label="Hapus profile"
                           title="Hapus"
                           className="w-7 h-7 rounded-full flex items-center justify-center text-[#FF3B30] hover:bg-[#FF3B30]/10 cursor-pointer"
                         >

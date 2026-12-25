@@ -15,14 +15,20 @@ import {
   AlertCircle,
   Search,
   FolderTree,
+  FolderSync,
 } from 'lucide-react';
-import type { DriveBackupFile, WorkspaceState } from '@/types/profile';
+import type {
+  DriveBackupFile,
+  DriveReorganizeResult,
+  ProjectWorkspace,
+} from '@/types/profile';
 import GoogleSignInButton from '@/components/GoogleSignInButton';
 import InfoTooltip from '@/components/InfoTooltip';
 import { formatBytesCompact } from '@/lib/webp';
 
 interface SaveLoadDriveEditorProps {
-  workspace: WorkspaceState;
+  projects: ProjectWorkspace[];
+  activeProject: ProjectWorkspace;
   storageBytes: number;
   googleUser: User | null;
   hasDriveToken: boolean;
@@ -30,14 +36,20 @@ interface SaveLoadDriveEditorProps {
   driveBackups: DriveBackupFile[];
   driveAssetsCount: number;
   isDriveLoading: boolean;
+  isReorganizingDrive: boolean;
+  driveReorganizeResult: DriveReorganizeResult | null;
   driveStatusMessage: { text: string; isError?: boolean } | null;
   onSignIn: () => void;
   onSignOut: () => void;
-  onExportLocalJson: (scope: 'all' | 'active', baseName: string) => void;
+  onExportLocalJson: (
+    scope: 'all_projects' | 'active_project' | 'active_profile',
+    baseName: string
+  ) => void;
   onImportLocalJson: (jsonText: string, fileName: string, mode: 'merge' | 'replace') => void;
   onRefreshDriveFiles: () => void;
   onSaveBackupToDrive: (fileName: string, existingFileId?: string) => void;
   onUploadAllWebpAssetsToDrive: () => void;
+  onReorganizeDriveFolders: () => void;
   onOpenAssetGallery: () => void;
   onLoadBackupFromDrive: (file: DriveBackupFile, mode: 'merge' | 'replace') => void;
   onRequestDeleteDriveFile: (file: DriveBackupFile) => void;
@@ -45,7 +57,8 @@ interface SaveLoadDriveEditorProps {
 }
 
 export default function SaveLoadDriveEditor({
-  workspace,
+  projects,
+  activeProject,
   storageBytes,
   googleUser,
   hasDriveToken,
@@ -53,6 +66,8 @@ export default function SaveLoadDriveEditor({
   driveBackups,
   driveAssetsCount,
   isDriveLoading,
+  isReorganizingDrive,
+  driveReorganizeResult,
   driveStatusMessage,
   onSignIn,
   onSignOut,
@@ -61,6 +76,7 @@ export default function SaveLoadDriveEditor({
   onRefreshDriveFiles,
   onSaveBackupToDrive,
   onUploadAllWebpAssetsToDrive,
+  onReorganizeDriveFolders,
   onOpenAssetGallery,
   onLoadBackupFromDrive,
   onRequestDeleteDriveFile,
@@ -75,6 +91,8 @@ export default function SaveLoadDriveEditor({
   const maxKb = 5000;
   const pct = Math.min(100, Math.max(2, Math.round((storageKb / maxKb) * 100)));
 
+  const totalProfiles = projects.reduce((acc, proj) => acc + proj.profiles.length, 0);
+
   const handleFileRead = (file: File) => {
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -84,6 +102,8 @@ export default function SaveLoadDriveEditor({
     };
     reader.readAsText(file);
   };
+
+  const busy = isDriveLoading || isReorganizingDrive;
 
   return (
     <div className="space-y-5">
@@ -113,7 +133,7 @@ export default function SaveLoadDriveEditor({
             <h3 className="text-sm font-semibold text-[#1C1C1E]">
               Google Drive &amp; Galeri WebP
             </h3>
-            <InfoTooltip text="Foto otomatis dikompresi ke WebP lalu disimpan rapi di folder Narrative Studio — Fake IG (Photo Profile, Highlights, Feeds, Reels, Tagged, Posts, Backups)." />
+            <InfoTooltip text="Foto otomatis dikompresi ke WebP dan disimpan rapi di Narrative Studio — Fake IG (Backups, Photo Profile, Highlights, Feeds, Reels, Tagged, Stories)." />
           </div>
 
           <GoogleSignInButton
@@ -129,16 +149,21 @@ export default function SaveLoadDriveEditor({
           <div className="pt-3 border-t border-black/[0.06] space-y-4">
             {/* Organized Drive Folder Summary */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-2xl bg-white border border-black/[0.06] text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <FolderTree className="w-4 h-4 text-[#636366] shrink-0" />
-                <span className="font-medium text-[#1C1C1E] truncate">
-                  Narrative Studio — Fake IG ({driveAssetsCount} WebP)
-                </span>
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FolderTree className="w-4 h-4 text-[#636366] shrink-0" />
+                  <span className="font-semibold text-[#1C1C1E] truncate">
+                    Narrative Studio — Fake IG ({driveAssetsCount} WebP)
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#8E8E93] pl-6">
+                  Backups · Photo Profile · Highlights · Feeds · Reels · Tagged · Stories
+                </p>
               </div>
               <button
                 type="button"
                 onClick={onOpenAssetGallery}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-full transition-colors shrink-0"
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-full transition-colors shrink-0 cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5" />
                 <span>Cari Aset Drive</span>
@@ -149,27 +174,43 @@ export default function SaveLoadDriveEditor({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={isDriveLoading}
-                onClick={onUploadAllWebpAssetsToDrive}
-                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1C1C1E] bg-white border border-black/[0.08] hover:bg-[#F2F2F7] disabled:opacity-50 rounded-full transition-colors"
-              >
-                <ImageIcon className="w-3.5 h-3.5 text-[#007AFF]" />
-                <span>Sync Foto WebP</span>
-              </button>
-              <button
-                type="button"
-                disabled={isDriveLoading}
+                disabled={busy}
                 onClick={() => onSaveBackupToDrive(exportFileName)}
-                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-50 rounded-full transition-colors"
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-50 rounded-full transition-colors cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Simpan Backup Drive</span>
               </button>
               <button
                 type="button"
-                disabled={isDriveLoading}
+                disabled={busy}
+                onClick={onUploadAllWebpAssetsToDrive}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1C1C1E] bg-white border border-black/[0.08] hover:bg-[#F2F2F7] disabled:opacity-50 rounded-full transition-colors cursor-pointer"
+              >
+                <ImageIcon className="w-3.5 h-3.5 text-[#007AFF]" />
+                <span>Sync Foto WebP</span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onReorganizeDriveFolders}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1C1C1E] bg-white border border-black/[0.08] hover:bg-[#F2F2F7] disabled:opacity-50 rounded-full transition-colors cursor-pointer"
+                title="Pindahkan backup dan aset lama ke struktur subfolder terbaru yang rapi"
+              >
+                <FolderSync
+                  className={`w-3.5 h-3.5 text-[#34C759] ${
+                    isReorganizingDrive ? 'animate-spin' : ''
+                  }`}
+                />
+                <span>
+                  {isReorganizingDrive ? 'Merapikan...' : 'Rapikan Folder Drive'}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
                 onClick={onRefreshDriveFiles}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#636366] hover:text-[#1C1C1E] bg-white border border-black/[0.08] rounded-full hover:bg-[#F2F2F7] transition-colors"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#636366] hover:text-[#1C1C1E] bg-white border border-black/[0.08] rounded-full hover:bg-[#F2F2F7] transition-colors cursor-pointer"
                 title="Muat ulang daftar file"
                 aria-label="Muat ulang"
               >
@@ -179,11 +220,44 @@ export default function SaveLoadDriveEditor({
               </button>
             </div>
 
+            {/* Drive Cleanup Summary Report */}
+            {driveReorganizeResult && (
+              <div className="p-3.5 rounded-2xl bg-white border border-[#34C759]/30 text-xs space-y-1.5">
+                <div className="flex items-center justify-between font-semibold text-[#1B7A34]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Hasil Rapikan Folder Drive</span>
+                  </span>
+                  <span className="tabular-nums text-[11px]">
+                    {driveReorganizeResult.movedFiles} dipindah ·{' '}
+                    {driveReorganizeResult.mergedFolders} digabung ·{' '}
+                    {driveReorganizeResult.removedFolders} dihapus
+                  </span>
+                </div>
+                {driveReorganizeResult.details.length > 0 ? (
+                  <ul className="list-disc pl-5 text-[11px] text-[#3C3C43] space-y-0.5 max-h-28 overflow-y-auto">
+                    {driveReorganizeResult.details.slice(0, 8).map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                    {driveReorganizeResult.details.length > 8 && (
+                      <li>
+                        +{driveReorganizeResult.details.length - 8} perubahan lainnya.
+                      </li>
+                    )}
+                  </ul>
+                ) : (
+                  <p className="text-[11px] text-[#636366]">
+                    Struktur folder Google Drive Anda sudah rapi dan sesuai versi terbaru.
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* List of Drive JSON Backups */}
             <div className="space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[#3C3C43]">
-                <span>Backup Profil (.json)</span>
-                <InfoTooltip text="Tersimpan di subfolder Backups/. Klik Muat untuk memulihkan profil beserta seluruh foto WebP-nya." />
+                <span>Daftar Backup (.json)</span>
+                <InfoTooltip text="Tersimpan di subfolder Backups/. Mendukung pemulihan file backup Proyek baru maupun file versi lama." />
               </div>
 
               {driveBackups.length === 0 ? (
@@ -224,26 +298,26 @@ export default function SaveLoadDriveEditor({
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          disabled={isDriveLoading}
+                          disabled={busy}
                           onClick={() => onLoadBackupFromDrive(file, importMode)}
-                          className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-[#1C1C1E] bg-[#F2F2F7] hover:bg-[#E5E5EA] rounded-full transition-colors"
+                          className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-[#1C1C1E] bg-[#F2F2F7] hover:bg-[#E5E5EA] rounded-full transition-colors cursor-pointer"
                         >
                           <FolderOpen className="w-3 h-3" />
                           <span>Muat</span>
                         </button>
                         <button
                           type="button"
-                          disabled={isDriveLoading}
+                          disabled={busy}
                           onClick={() => onSaveBackupToDrive(file.name, file.id)}
-                          className="min-h-[36px] px-3 py-1 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-full transition-colors"
+                          className="min-h-[36px] px-3 py-1 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-full transition-colors cursor-pointer"
                         >
                           Timpa
                         </button>
                         <button
                           type="button"
-                          disabled={isDriveLoading}
+                          disabled={busy}
                           onClick={() => onRequestDeleteDriveFile(file)}
-                          className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#FF3B30] hover:bg-[#FF3B30]/10 rounded-full transition-colors"
+                          className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#FF3B30] hover:bg-[#FF3B30]/10 rounded-full transition-colors cursor-pointer"
                           title="Hapus file ini"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -257,7 +331,7 @@ export default function SaveLoadDriveEditor({
           </div>
         ) : (
           <div className="pt-2 border-t border-black/[0.06] text-xs text-[#636366]">
-            Mode Tamu aktif (tersimpan di Local Storage perangkat ini).
+            Mode Tamu aktif (tersimpan di Local Storage perangkat ini). Masuk Google untuk backup cloud &amp; merapikan folder Drive versi lama.
           </div>
         )}
       </div>
@@ -267,13 +341,13 @@ export default function SaveLoadDriveEditor({
         {/* Card 1: Export JSON */}
         <div className="p-4 sm:p-5 rounded-2xl border border-black/[0.06] bg-[#F2F2F7]/45 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between text-xs gap-2">
               <span className="font-semibold text-[#1C1C1E] inline-flex items-center gap-1">
                 <span>Export File (.JSON)</span>
-                <InfoTooltip text="Simpan semua profil & foto WebP menjadi satu file .json cadangan offline." />
+                <InfoTooltip text="Pilih simpan Semua Proyek, Proyek Aktif, atau Profile Aktif ke file .json offline." />
               </span>
-              <span className="text-[#8E8E93] tabular-nums">
-                {workspace.profiles.length} profil
+              <span className="text-[#8E8E93] tabular-nums shrink-0">
+                {projects.length} proyek · {totalProfiles} profile
               </span>
             </div>
 
@@ -299,19 +373,29 @@ export default function SaveLoadDriveEditor({
           <div className="space-y-2 pt-2 border-t border-black/[0.06]">
             <button
               type="button"
-              onClick={() => onExportLocalJson('all', exportFileName)}
-              className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-xl transition-colors"
+              onClick={() => onExportLocalJson('all_projects', exportFileName)}
+              className="w-full min-h-[38px] inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-xl transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Download Semua (.json)</span>
+              <span>Download Semua Proyek ({projects.length})</span>
             </button>
             <button
               type="button"
-              onClick={() => onExportLocalJson('active', exportFileName)}
-              className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#1C1C1E] bg-white border border-black/[0.08] hover:bg-[#E5E5EA]/60 rounded-xl transition-colors"
+              onClick={() => onExportLocalJson('active_project', exportFileName)}
+              className="w-full min-h-[38px] inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#1C1C1E] bg-white border border-black/[0.08] hover:bg-[#E5E5EA]/60 rounded-xl transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Download Profil Aktif</span>
+              <span className="truncate">
+                Download Proyek: {activeProject.name}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onExportLocalJson('active_profile', exportFileName)}
+              className="w-full min-h-[38px] inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium text-[#3C3C43] bg-white border border-black/[0.08] hover:bg-[#E5E5EA]/60 rounded-xl transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download Profile Aktif</span>
             </button>
           </div>
         </div>
@@ -322,7 +406,7 @@ export default function SaveLoadDriveEditor({
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-[#1C1C1E] inline-flex items-center gap-1">
                 <span>Muat Backup (.JSON)</span>
-                <InfoTooltip text="Pilih mode Gabung atau Timpa sebelum memuat file .json dari perangkat maupun Google Drive." />
+                <InfoTooltip text="File versi lama otomatis dikonversi menjadi Proyek baru tanpa kehilangan data." />
               </span>
             </div>
 
@@ -330,7 +414,7 @@ export default function SaveLoadDriveEditor({
               <button
                 type="button"
                 onClick={() => setImportMode('merge')}
-                className={`min-h-[36px] px-2.5 py-1.5 rounded-[8px] text-xs font-semibold transition-all ${
+                className={`min-h-[36px] px-2.5 py-1.5 rounded-[8px] text-xs font-semibold transition-all cursor-pointer ${
                   importMode === 'merge'
                     ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
                     : 'text-[#636366] hover:text-[#1C1C1E]'
@@ -341,7 +425,7 @@ export default function SaveLoadDriveEditor({
               <button
                 type="button"
                 onClick={() => setImportMode('replace')}
-                className={`min-h-[36px] px-2.5 py-1.5 rounded-[8px] text-xs font-semibold transition-all ${
+                className={`min-h-[36px] px-2.5 py-1.5 rounded-[8px] text-xs font-semibold transition-all cursor-pointer ${
                   importMode === 'replace'
                     ? 'bg-white text-[#FF3B30] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
                     : 'text-[#636366] hover:text-[#1C1C1E]'
@@ -366,7 +450,7 @@ export default function SaveLoadDriveEditor({
                 const file = e.dataTransfer.files?.[0];
                 if (file) handleFileRead(file);
               }}
-              className={`border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition-colors flex flex-col items-center justify-center gap-1 ${
+              className={`border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition-colors flex flex-col items-center justify-center gap-1 ${
                 isDragOver
                   ? 'border-[#007AFF] bg-[#007AFF]/10'
                   : 'border-black/[0.15] hover:border-[#007AFF]/60 bg-white'
@@ -374,7 +458,7 @@ export default function SaveLoadDriveEditor({
             >
               <Upload className="w-5 h-5 text-[#007AFF]" />
               <span className="text-xs font-semibold text-[#1C1C1E]">
-                Pilih File .JSON
+                Pilih atau Seret File .JSON
               </span>
             </div>
             <input
@@ -417,7 +501,7 @@ export default function SaveLoadDriveEditor({
         <button
           type="button"
           onClick={onRequestResetBrowser}
-          className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-[#FF3B30] bg-[#FF3B30]/10 hover:bg-[#FF3B30]/15 rounded-full transition-colors whitespace-nowrap"
+          className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-[#FF3B30] bg-[#FF3B30]/10 hover:bg-[#FF3B30]/15 rounded-full transition-colors whitespace-nowrap cursor-pointer"
         >
           Reset Browser
         </button>

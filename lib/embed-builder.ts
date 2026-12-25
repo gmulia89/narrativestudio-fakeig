@@ -14,6 +14,7 @@ import {
   getContentCoverImage,
   getContentsByKind,
   getFontFamilyCssRule,
+  hexToRgba,
   isValidImageSrc,
 } from './defaults';
 
@@ -827,16 +828,43 @@ export function buildStandaloneStoryHtmlString(
   const overlaysHtml = story.textOverlays
     .filter((ov) => ov.text.trim())
     .map((ov) => {
-      const fs = ov.size === 'sm' ? '12px' : ov.size === 'lg' ? '18px' : '14px';
-      const boxCss =
-        ov.style === 'bubble_dark'
-          ? 'background:rgba(0,0,0,0.75);color:#fff;padding:8px 14px;border-radius:12px;'
-          : ov.style === 'bubble_light'
-          ? 'background:rgba(255,255,255,0.95);color:#1C1C1E;padding:8px 14px;border-radius:12px;'
-          : ov.style === 'accent'
-          ? 'background:#007AFF;color:#fff;padding:8px 14px;border-radius:12px;'
-          : `color:${escapeHtmlText(ov.color || '#fff')};text-shadow:0 1px 4px rgba(0,0,0,0.75);`;
-      return `<div style="position:absolute;left:${ov.xPercent}%;top:${ov.yPercent}%;transform:translate(-50%,-50%);max-width:82%;font-weight:600;font-size:${fs};line-height:1.35;text-align:${ov.align};white-space:pre-line;word-break:break-word;${boxCss}">${escapeHtmlText(
+      const sizePx =
+        typeof ov.fontSizePx === 'number' && ov.fontSizePx > 0
+          ? ov.fontSizePx
+          : ov.size === 'sm'
+          ? 12
+          : ov.size === 'lg'
+          ? 18
+          : 14;
+      const rotation = typeof ov.rotationDeg === 'number' ? ov.rotationDeg : 0;
+      const fontRule = getFontFamilyCssRule(
+        ov.fontClass || appState.fontClass
+      );
+      const textColor = escapeHtmlText(
+        ov.color || (ov.style === 'bubble_light' ? '#1C1C1E' : '#FFFFFF')
+      );
+
+      let boxCss = `color:${textColor};text-shadow:0 1px 4px rgba(0,0,0,0.75);padding:4px 8px;`;
+      if (ov.style === 'bubble_dark') {
+        boxCss = `background:rgba(0,0,0,0.75);color:${textColor};padding:8px 14px;border-radius:12px;`;
+      } else if (ov.style === 'bubble_light') {
+        boxCss = `background:rgba(255,255,255,0.95);color:${textColor};padding:8px 14px;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.12);`;
+      } else if (ov.style === 'accent') {
+        boxCss = `background:#007AFF;color:${textColor};padding:8px 14px;border-radius:12px;`;
+      } else if (ov.style === 'custom') {
+        const opacity = typeof ov.bgOpacity === 'number' ? ov.bgOpacity : 85;
+        const rgba = hexToRgba(ov.bgColor || '#000000', opacity);
+        const pad = opacity > 0 ? '8px 14px' : '4px 8px';
+        const shadow =
+          opacity > 35 ? '' : 'text-shadow:0 1px 4px rgba(0,0,0,0.75);';
+        boxCss = `background:${rgba};color:${textColor};padding:${pad};border-radius:12px;${shadow}`;
+      }
+
+      return `<div style="position:absolute;left:${ov.xPercent}%;top:${ov.yPercent}%;transform:translate(-50%,-50%) rotate(${rotation}deg);max-width:88%;font-family:${escapeHtmlText(
+        fontRule
+      )};font-weight:600;font-size:${sizePx}px;line-height:1.32;text-align:${
+        ov.align || 'center'
+      };white-space:pre-line;word-break:break-word;${boxCss}">${escapeHtmlText(
         ov.text
       )}</div>`;
     })

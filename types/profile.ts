@@ -14,7 +14,12 @@ export type FeedType = 'single' | 'carousel' | 'reel';
 
 // Story types
 export type StoryBackgroundMode = 'image' | 'gradient' | 'solid';
-export type StoryTextStyle = 'clean' | 'bubble_dark' | 'bubble_light' | 'accent';
+export type StoryTextStyle =
+  | 'clean'
+  | 'bubble_dark'
+  | 'bubble_light'
+  | 'accent'
+  | 'custom';
 export type StoryStickerType = 'none' | 'location' | 'mention' | 'hashtag' | 'time';
 export type StoryViewerMode = 'viewer' | 'owner';
 
@@ -78,8 +83,13 @@ export interface StoryTextOverlay {
   text: string;
   style: StoryTextStyle;
   color: string;
+  bgColor?: string;
+  bgOpacity?: number;
+  fontClass?: FontClass | '';
   size: 'sm' | 'md' | 'lg';
+  fontSizePx?: number;
   align: 'left' | 'center' | 'right';
+  rotationDeg?: number;
   xPercent: number;
   yPercent: number;
 }
@@ -167,6 +177,20 @@ export interface WorkspaceState {
   profiles: IGProfileState[];
 }
 
+export interface ProjectWorkspace {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  activeProfileId: string;
+  profiles: IGProfileState[];
+}
+
+export interface StudioRootState {
+  activeProjectId: string;
+  projects: ProjectWorkspace[];
+}
+
 export type CropTargetType =
   | 'avatar'
   | 'viewer_avatar'
@@ -190,7 +214,6 @@ export type DriveAssetCategory =
   | 'Feeds'
   | 'Reels'
   | 'Tagged'
-  | 'Posts'
   | 'Stories';
 
 export type DriveFolderName = DriveAssetCategory | 'Backups';
@@ -216,4 +239,11 @@ export interface DriveUploadResult {
   mimeType: string;
   sizeBytes: number;
   category: DriveAssetCategory;
+}
+
+export interface DriveReorganizeResult {
+  movedFiles: number;
+  mergedFolders: number;
+  removedFolders: number;
+  details: string[];
 }

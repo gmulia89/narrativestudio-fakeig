@@ -2,16 +2,15 @@
 
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X, Camera, Image as ImageIcon, Sun, Moon, RotateCcw } from 'lucide-react';
+import { X, Camera, Sun, Moon, RotateCcw } from 'lucide-react';
 import type { ProfileTheme } from '@/types/profile';
-import type { ExportImageFormat } from '@/lib/render-export';
 
 interface MobileExportSheetProps {
   open: boolean;
   profileTheme: ProfileTheme;
-  isRendering: ExportImageFormat | null;
+  isRendering: boolean;
   onClose: () => void;
-  onExportImage: (format: ExportImageFormat) => void;
+  onExportJpg: () => void;
   onChangeTheme: (theme: ProfileTheme) => void;
   onRequestReset: () => void;
 }
@@ -21,7 +20,7 @@ export default function MobileExportSheet({
   profileTheme,
   isRendering,
   onClose,
-  onExportImage,
+  onExportJpg,
   onChangeTheme,
   onRequestReset,
 }: MobileExportSheetProps) {
@@ -65,28 +64,15 @@ export default function MobileExportSheet({
             <div className="grid grid-cols-1 gap-2.5">
               <button
                 type="button"
-                disabled={isRendering !== null}
+                disabled={isRendering}
                 onClick={() => {
                   onClose();
-                  onExportImage('png');
+                  onExportJpg();
                 }}
                 className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-55 rounded-2xl transition-colors"
               >
                 <Camera className="w-4 h-4" />
-                <span>{isRendering === 'png' ? 'Merender PNG...' : 'Download PNG (Tajam 2x)'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isRendering !== null}
-                onClick={() => {
-                  onClose();
-                  onExportImage('jpg');
-                }}
-                className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-[#1C1C1E] bg-[#F2F2F7] hover:bg-[#E5E5EA] disabled:opacity-55 rounded-2xl transition-colors"
-              >
-                <ImageIcon className="w-4 h-4 text-[#3C3C43]" />
-                <span>{isRendering === 'jpg' ? 'Merender JPG...' : 'Download JPG (Ringan)'}</span>
+                <span>{isRendering ? 'Merender JPG...' : 'Download JPG (Tajam 2x)'}</span>
               </button>
             </div>
 

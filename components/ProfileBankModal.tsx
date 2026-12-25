@@ -102,7 +102,7 @@ export default function ProfileBankModal({
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[4px] sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Bank Profil Bersama"
+          aria-label="Bank Profile Bersama"
         >
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -125,10 +125,10 @@ export default function ProfileBankModal({
                 </div>
                 <div className="min-w-0">
                   <h3 className="font-semibold text-sm sm:text-base text-[#1C1C1E] truncate">
-                    Bank Profil Bersama
+                    Bank Profile Bersama
                   </h3>
                   <p className="text-[11px] text-[#636366] truncate">
-                    Karakter terhubung otomatis antara Profil, Content &amp; Story
+                    Karakter terhubung otomatis antara Profile, Content &amp; Story
                   </p>
                 </div>
               </div>
@@ -147,7 +147,7 @@ export default function ProfileBankModal({
               {!showCreateForm ? (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[#636366] tabular-nums">
-                    {profiles.length} profil tersimpan · {saveStatusText}
+                    {profiles.length} profile tersimpan · {saveStatusText}
                   </span>
                   <button
                     type="button"
@@ -155,7 +155,7 @@ export default function ProfileBankModal({
                     className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#007AFF] hover:bg-[#0066D6] rounded-full transition-colors shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Buat Profil Baru</span>
+                    <span>Buat Profile Baru</span>
                   </button>
                 </div>
               ) : (
@@ -206,7 +206,7 @@ export default function ProfileBankModal({
                   : createSolidPlaceholderDataUrl(120, 120, '#CBD5E1');
                 const handle = p.profile.username
                   ? `@${p.profile.username}`
-                  : `@profil_${idx + 1}`;
+                  : `@profile_${idx + 1}`;
                 const display = p.profile.displayName || `Karakter ${idx + 1}`;
 
                 return (
@@ -295,8 +295,8 @@ export default function ProfileBankModal({
                           <button
                             type="button"
                             onClick={() => startRename(p)}
-                            title="Ubah nama profil"
-                            aria-label="Ubah nama profil"
+                            title="Ubah nama profile"
+                            aria-label="Ubah nama profile"
                             className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#636366] hover:text-[#1C1C1E] hover:bg-black/[0.05] rounded-full transition-colors"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -304,8 +304,8 @@ export default function ProfileBankModal({
                           <button
                             type="button"
                             onClick={() => onDuplicateProfile(p.id)}
-                            title="Duplikat profil"
-                            aria-label="Duplikat profil"
+                            title="Duplikat profile"
+                            aria-label="Duplikat profile"
                             className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#636366] hover:text-[#1C1C1E] hover:bg-black/[0.05] rounded-full transition-colors"
                           >
                             <Copy className="w-3.5 h-3.5" />
@@ -314,8 +314,8 @@ export default function ProfileBankModal({
                             <button
                               type="button"
                               onClick={() => onRequestDeleteProfile(p.id)}
-                              title="Hapus profil"
-                              aria-label="Hapus profil"
+                              title="Hapus profile"
+                              aria-label="Hapus profile"
                               className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#FF3B30] hover:bg-[#FF3B30]/10 rounded-full transition-colors"
                             >
                               <Trash2 className="w-3.5 h-3.5" />

@@ -103,7 +103,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   ].join(' ');
 
   return (
-    <html lang="id" className={fontVars}>
+    <html lang="id" className={fontVars} suppressHydrationWarning>
       <body
         suppressHydrationWarning
         className="min-h-screen bg-[#F2F2F7] text-[#1C1C1E] antialiased font-[family-name:var(--font-dmsans)]"

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   BadgeCheck,
   Eye,
@@ -16,11 +16,12 @@ import {
   Clock,
   Share2,
 } from 'lucide-react';
-import type { IGProfileState, StoryItem } from '@/types/profile';
+import type { IGProfileState, StoryItem, StoryTextOverlay } from '@/types/profile';
 import { PhoneBottomOsBar, PhoneStatusBar } from '@/components/PhoneOsChrome';
 import {
   createSolidPlaceholderDataUrl,
   getPhoneFontClassName,
+  hexToRgba,
   isValidImageSrc,
 } from '@/lib/defaults';
 
@@ -28,19 +29,46 @@ interface StoryPreviewProps {
   profileState: IGProfileState;
   story: StoryItem;
   captureAreaRef: React.RefObject<HTMLDivElement | null>;
+  selectedOverlayId?: string | null;
+  onSelectOverlay?: (id: string | null) => void;
   onUpdateStory: (patch: Partial<StoryItem>) => void;
   onEditSection?: (section: 'media' | 'header' | 'appearance') => void;
+}
+
+const SNAP_THRESHOLD = 2.5;
+const MIN_POS = 6;
+const MAX_POS = 94;
+
+interface DragSession {
+  id: string;
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  startXPercent: number;
+  startYPercent: number;
+  hasMoved: boolean;
 }
 
 export default function StoryPreview({
   profileState,
   story,
   captureAreaRef,
+  selectedOverlayId,
+  onSelectOverlay,
   onUpdateStory,
   onEditSection,
 }: StoryPreviewProps) {
   const { profile, phone } = profileState;
   const phoneFontClass = getPhoneFontClassName(profileState.fontClass);
+  const middleAreaRef = useRef<HTMLDivElement | null>(null);
+  const dragSessionRef = useRef<DragSession | null>(null);
+
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [snapGuide, setSnapGuide] = useState<{ x: boolean; y: boolean }>({
+    x: false,
+    y: false,
+  });
+
   const validAvatar = isValidImageSrc(profile.avatar)
     ? profile.avatar
     : createSolidPlaceholderDataUrl(120, 120, '#CBD5E1');
@@ -73,13 +101,152 @@ export default function StoryPreview({
     }
   };
 
+  const handleOverlayPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    ov: StoryTextOverlay
+  ) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    dragSessionRef.current = {
+      id: ov.id,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startXPercent: ov.xPercent,
+      startYPercent: ov.yPercent,
+      hasMoved: false,
+    };
+    setDraggingId(ov.id);
+    onSelectOverlay?.(ov.id);
+  };
+
+  const handleOverlayPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const session = dragSessionRef.current;
+    const container = middleAreaRef.current;
+    if (!session || session.pointerId !== e.pointerId || !container) return;
+
+    const dx = e.clientX - session.startClientX;
+    const dy = e.clientY - session.startClientY;
+    if (!session.hasMoved && Math.hypot(dx, dy) < 3) return;
+    session.hasMoved = true;
+
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    let nextX = session.startXPercent + (dx / rect.width) * 100;
+    let nextY = session.startYPercent + (dy / rect.height) * 100;
+
+    nextX = Math.min(MAX_POS, Math.max(MIN_POS, nextX));
+    nextY = Math.min(MAX_POS, Math.max(MIN_POS, nextY));
+
+    const snapX = Math.abs(nextX - 50) <= SNAP_THRESHOLD;
+    const snapY = Math.abs(nextY - 50) <= SNAP_THRESHOLD;
+    if (snapX) nextX = 50;
+    if (snapY) nextY = 50;
+
+    setSnapGuide({ x: snapX, y: snapY });
+
+    const roundedX = Math.round(nextX * 10) / 10;
+    const roundedY = Math.round(nextY * 10) / 10;
+
+    onUpdateStory({
+      textOverlays: story.textOverlays.map((item) =>
+        item.id === session.id
+          ? { ...item, xPercent: roundedX, yPercent: roundedY }
+          : item
+      ),
+    });
+  };
+
+  const handleOverlayPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const session = dragSessionRef.current;
+    if (!session || session.pointerId !== e.pointerId) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+    const wasTap = !session.hasMoved;
+    dragSessionRef.current = null;
+    setDraggingId(null);
+    setSnapGuide({ x: false, y: false });
+    if (wasTap) {
+      onSelectOverlay?.(session.id);
+      onEditSection?.('media');
+    }
+  };
+
+  const getOverlayVisualStyle = (ov: StoryTextOverlay): React.CSSProperties => {
+    const sizePx =
+      typeof ov.fontSizePx === 'number' && ov.fontSizePx > 0
+        ? ov.fontSizePx
+        : ov.size === 'sm'
+        ? 12
+        : ov.size === 'lg'
+        ? 18
+        : 14;
+    const rotation = typeof ov.rotationDeg === 'number' ? ov.rotationDeg : 0;
+
+    let backgroundColor = 'transparent';
+    let padding = '4px 8px';
+    let boxShadow = 'none';
+    let textShadow = '0 1px 4px rgba(0,0,0,0.75)';
+    let textColor = ov.color || '#FFFFFF';
+
+    if (ov.style === 'bubble_light') {
+      backgroundColor = 'rgba(255,255,255,0.95)';
+      padding = '8px 14px';
+      boxShadow = '0 1px 3px rgba(0,0,0,0.12)';
+      textShadow = 'none';
+      textColor = ov.color || '#1C1C1E';
+    } else if (ov.style === 'bubble_dark') {
+      backgroundColor = 'rgba(0,0,0,0.75)';
+      padding = '8px 14px';
+      boxShadow = 'none';
+      textShadow = 'none';
+      textColor = ov.color || '#FFFFFF';
+    } else if (ov.style === 'accent') {
+      backgroundColor = '#007AFF';
+      padding = '8px 14px';
+      boxShadow = '0 1px 4px rgba(0,122,255,0.28)';
+      textShadow = 'none';
+      textColor = ov.color || '#FFFFFF';
+    } else if (ov.style === 'custom') {
+      const opacity = typeof ov.bgOpacity === 'number' ? ov.bgOpacity : 85;
+      backgroundColor = hexToRgba(ov.bgColor || '#000000', opacity);
+      padding = opacity > 0 ? '8px 14px' : '4px 8px';
+      boxShadow = opacity > 10 ? '0 2px 6px rgba(0,0,0,0.16)' : 'none';
+      textShadow = opacity > 35 ? 'none' : '0 1px 4px rgba(0,0,0,0.75)';
+      textColor = ov.color || '#FFFFFF';
+    }
+
+    return {
+      left: `${ov.xPercent}%`,
+      top: `${ov.yPercent}%`,
+      transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+      fontSize: `${sizePx}px`,
+      lineHeight: 1.32,
+      textAlign: ov.align || 'center',
+      color: textColor,
+      backgroundColor,
+      padding,
+      borderRadius: '12px',
+      boxShadow,
+      textShadow,
+    };
+  };
+
   return (
     <div className="flex flex-col items-center w-full">
-      <div className="w-full max-w-[360px] mb-2.5 flex items-center justify-between bg-white/95 px-3.5 py-2 rounded-2xl border border-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-xs">
+      <div className="w-full max-w-[360px] mb-2.5 flex items-center justify-between bg-white/95 px-3.5 py-2 rounded-2xl border border-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-xs gap-2">
         <span className="text-[#3C3C43] truncate">
-          Pratinjau Story 9:16 · @{profile.username || 'profil'}
+          {draggingId
+            ? snapGuide.x || snapGuide.y
+              ? 'Terkunci ke garis tengah'
+              : 'Geser teks bebas di layar Story'
+            : 'Seret teks di layar · Auto snap tengah'}
         </span>
-        <span className="font-mono text-[11px] text-[#8E8E93] tabular-nums shrink-0 ml-2">
+        <span className="font-mono text-[11px] text-[#8E8E93] tabular-nums shrink-0">
           {segIndex}/{segTotal}
         </span>
       </div>
@@ -109,6 +276,7 @@ export default function StoryPreview({
                 src={validStoryImg}
                 alt={story.label || 'Story'}
                 referrerPolicy="no-referrer"
+                draggable={false}
                 className="absolute inset-0 w-full h-full object-cover pointer-events-none"
               />
             )}
@@ -156,6 +324,7 @@ export default function StoryPreview({
                       src={validAvatar}
                       alt={profile.username}
                       referrerPolicy="no-referrer"
+                      draggable={false}
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -199,52 +368,65 @@ export default function StoryPreview({
               </div>
             </div>
 
-            {/* Middle Area: Text Overlays & Sticker */}
+            {/* Middle Area: Free Drag & Drop Text Overlays + Snap Guides + Sticker */}
             <div
-              onClick={() => onEditSection?.('media')}
-              className="relative z-10 flex-1 cursor-pointer"
+              ref={middleAreaRef}
+              onClick={() => {
+                onSelectOverlay?.(null);
+                onEditSection?.('media');
+              }}
+              className="relative z-10 flex-1 overflow-visible"
             >
+              {/* Snap-to-Center Guides (Hidden during PNG/JPG export) */}
+              {draggingId && snapGuide.x && (
+                <div
+                  data-export-ignore="true"
+                  className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-[#00A3FF] shadow-[0_0_6px_rgba(0,163,255,0.85)] z-30"
+                />
+              )}
+              {draggingId && snapGuide.y && (
+                <div
+                  data-export-ignore="true"
+                  className="pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[1.5px] bg-[#00A3FF] shadow-[0_0_6px_rgba(0,163,255,0.85)] z-30"
+                />
+              )}
+
               {story.textOverlays.map((ov) => {
                 if (!ov.text.trim()) return null;
-                const sizeClass =
-                  ov.size === 'sm'
-                    ? 'text-xs'
-                    : ov.size === 'lg'
-                    ? 'text-lg leading-snug'
-                    : 'text-sm leading-snug';
-                const alignClass =
-                  ov.align === 'left'
-                    ? 'text-left'
-                    : ov.align === 'right'
-                    ? 'text-right'
-                    : 'text-center';
-                const styleClass =
-                  ov.style === 'bubble_dark'
-                    ? 'bg-black/75 text-white px-3.5 py-2 rounded-xl'
-                    : ov.style === 'bubble_light'
-                    ? 'bg-white/95 text-[#1C1C1E] px-3.5 py-2 rounded-xl shadow-sm'
-                    : ov.style === 'accent'
-                    ? 'bg-[#007AFF] text-white px-3.5 py-2 rounded-xl shadow-sm'
-                    : 'text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)] px-2 py-1';
+                const isSelected = selectedOverlayId === ov.id;
+                const isDragging = draggingId === ov.id;
 
                 return (
                   <div
                     key={ov.id}
-                    style={{
-                      left: `${ov.xPercent}%`,
-                      top: `${ov.yPercent}%`,
-                      transform: 'translate(-50%, -50%)',
-                      color: ov.style === 'clean' ? ov.color || '#FFFFFF' : undefined,
-                    }}
-                    className={`absolute max-w-[82%] font-semibold whitespace-pre-line break-words ${sizeClass} ${alignClass} ${styleClass}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Geser teks: ${ov.text}`}
+                    onPointerDown={(e) => handleOverlayPointerDown(e, ov)}
+                    onPointerMove={handleOverlayPointerMove}
+                    onPointerUp={handleOverlayPointerUp}
+                    onPointerCancel={handleOverlayPointerUp}
+                    onClick={(e) => e.stopPropagation()}
+                    style={getOverlayVisualStyle(ov)}
+                    className={`absolute max-w-[88%] font-semibold whitespace-pre-line break-words touch-none select-none cursor-grab active:cursor-grabbing ${getPhoneFontClassName(
+                      ov.fontClass || profileState.fontClass
+                    )} ${
+                      isDragging ? 'z-40 scale-[1.02]' : isSelected ? 'z-30' : 'z-20'
+                    }`}
                   >
                     {ov.text}
+                    {(isSelected || isDragging) && (
+                      <div
+                        data-export-ignore="true"
+                        className="pointer-events-none absolute -inset-1 rounded-[14px] border border-dashed border-[#00A3FF] shadow-[0_0_0_1px_rgba(255,255,255,0.5)]"
+                      />
+                    )}
                   </div>
                 );
               })}
 
               {story.stickerType !== 'none' && story.stickerText.trim() !== '' && (
-                <div className="absolute left-1/2 bottom-5 -translate-x-1/2 max-w-[84%]">
+                <div className="pointer-events-none absolute left-1/2 bottom-5 -translate-x-1/2 max-w-[84%] z-10">
                   <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/95 text-[#1C1C1E] text-xs font-bold shadow-md">
                     {renderStickerIcon()}
                     <span className="truncate tracking-tight">

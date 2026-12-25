@@ -7,9 +7,11 @@ import type {
   IGProfileState,
   PostAspectRatio,
   PostSlideItem,
+  ProjectWorkspace,
   StoryItem,
 } from '@/types/profile';
 
+export const PROJECTS_STORAGE_KEY = 'narrative_fake_ig_projects_v2';
 export const WORKSPACE_STORAGE_KEY = 'narrative_fake_ig_workspace_v1';
 export const LEGACY_STORAGE_KEYS = [
   'ig_profile_generator_workspace_v5',
@@ -188,7 +190,9 @@ export function createContentItem(
     aspectRatio: defaultRatio,
     photos: [
       {
-        id: `slide_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        id: deterministicId
+          ? `${deterministicId}_slide_0`
+          : `slide_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
         aspectRatio: defaultRatio,
         img: createDefaultPostSlideDataUrl(label, `Rasio ${defaultRatio}`, g1, g2, defaultRatio),
       },
@@ -235,12 +239,17 @@ export function createStoryItem(
     musicArtist: 'Hindia',
     textOverlays: [
       {
-        id: `txt_${Date.now()}_${idx}`,
+        id: deterministicId ? `${deterministicId}_txt_0` : `txt_${Date.now()}_${idx}`,
         text: idx === 0 ? 'Sore yang tenang di sudut kota.' : 'Cerita baru hari ini.',
         style: 'bubble_light',
         color: '#1C1C1E',
+        bgColor: '#FFFFFF',
+        bgOpacity: 95,
+        fontClass: '',
         size: 'md',
+        fontSizePx: 14,
         align: 'center',
+        rotationDeg: 0,
         xPercent: 50,
         yPercent: 48,
       },
@@ -652,6 +661,103 @@ export function getBlankProfileState(profileNumber: number): IGProfileState {
   };
 }
 
+export function getNewProjectProfileState(
+  profileNumber = 1,
+  deterministicId?: string
+): IGProfileState {
+  const blankAvatar = createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
+  const highlights = [1, 2, 3, 4].map((n, i) => ({
+    id: n,
+    title: `Highlight ${n}`,
+    img: createSolidPlaceholderDataUrl(180, 180, PLAIN_COLORS[i % PLAIN_COLORS.length]),
+    ring: 'normal' as const,
+  }));
+
+  return {
+    id:
+      deterministicId ||
+      `profile_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    fontClass: 'font-inter',
+    profileTheme: 'light',
+    activePreviewTab: 'feeds',
+    autoSyncPosts: true,
+    showFeedViews: true,
+    feedGridRatio: '4:5',
+    taggedGridRatio: '4:5',
+    phone: {
+      osStyle: 'ios',
+      androidNavStyle: 'buttons',
+      time: '09:41',
+      signalBars: 4,
+      wifiMode: 'wifi',
+      batteryLevel: 90,
+      showBatteryPercent: true,
+      bellBadge: false,
+      notifCount: '',
+    },
+    profile: {
+      username: `profile_${profileNumber}`,
+      displayName: `Profile Baru ${profileNumber}`,
+      verified: false,
+      category: '',
+      storyRing: 'none',
+      avatar: blankAvatar,
+      viewerAvatar: createSolidPlaceholderDataUrl(240, 240, '#CBD5E1'),
+      postsCount: '0',
+      followersCount: '0',
+      followingCount: '0',
+      followStatus: 'follow',
+      bio: '',
+      link: '',
+      mutualText: '',
+    },
+    highlightsConfig: {
+      show: true,
+      count: 4,
+      items: highlights,
+    },
+    contents: [],
+    stories: [],
+  };
+}
+
+export function getDefaultProjectState(): ProjectWorkspace {
+  const defProfile = getDefaultProfileState();
+  return {
+    id: 'project_default_utama',
+    name: 'Proyek Utama',
+    createdAt: '2026-11-18T00:00:00.000Z',
+    updatedAt: '2026-11-18T00:00:00.000Z',
+    activeProfileId: defProfile.id,
+    profiles: [defProfile],
+  };
+}
+
+export function createBlankProject(
+  name: string,
+  deterministicId?: string
+): ProjectWorkspace {
+  const projId =
+    deterministicId ||
+    `project_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const profileId = deterministicId
+    ? `${deterministicId}_profile_0`
+    : undefined;
+  const blankProfile = getNewProjectProfileState(1, profileId);
+  const nowIso = deterministicId
+    ? '2026-11-18T00:00:00.000Z'
+    : new Date().toISOString();
+
+  return {
+    id: projId,
+    name: name.trim() || 'Proyek Baru',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    activeProfileId: blankProfile.id,
+    profiles: [blankProfile],
+  };
+}
+
 function normalizeContentItem(raw: unknown, idx: number): ContentItem {
   const src = (raw || {}) as Record<string, unknown>;
   const kind: ContentKind =
@@ -693,7 +799,7 @@ function normalizeContentItem(raw: unknown, idx: number): ContentItem {
               typeof sl.driveFileId === 'string' ? sl.driveFileId : undefined,
           };
         })
-      : [createPostSlideItem(0, ratio)];
+      : [createPostSlideItem(0, ratio, `slide_norm_${idx}_0`)];
 
   const feedType: FeedType =
     src.feedType === 'carousel' || src.feedType === 'reel'
@@ -708,7 +814,7 @@ function normalizeContentItem(raw: unknown, idx: number): ContentItem {
     id:
       typeof src.id === 'string' && src.id
         ? src.id
-        : `content_${kind}_${idx}_${Date.now()}`,
+        : `content_${kind}_norm_${idx}`,
     kind,
     feedType,
     pinned: Boolean(src.pinned),
@@ -739,25 +845,58 @@ function normalizeStoryItem(raw: unknown, idx: number): StoryItem {
   const def = createStoryItem(idx, `story_norm_${idx}`);
   const rawOverlays = Array.isArray(src.textOverlays) ? src.textOverlays : [];
 
+  const validFontClasses = new Set<string>(FONT_OPTIONS.map((f) => f.value));
   const textOverlays = rawOverlays.map((ov, oIdx) => {
     const o = (ov || {}) as Record<string, unknown>;
+    const size = (['sm', 'md', 'lg'].includes(String(o.size)) ? o.size : 'md') as
+      | 'sm'
+      | 'md'
+      | 'lg';
+    const style = (['clean', 'bubble_dark', 'bubble_light', 'accent', 'custom'].includes(
+      String(o.style)
+    )
+      ? o.style
+      : 'bubble_light') as StoryItem['textOverlays'][number]['style'];
+    const rawSizePx = Number(o.fontSizePx);
+    const defaultSizePx = size === 'sm' ? 12 : size === 'lg' ? 18 : 14;
+    const rawOpacity = Number(o.bgOpacity);
+    const rawRot = Number(o.rotationDeg);
+    const rawFont = typeof o.fontClass === 'string' ? o.fontClass : '';
+    const defaultColor = style === 'bubble_light' ? '#1C1C1E' : '#FFFFFF';
+    const defaultBg =
+      style === 'bubble_dark'
+        ? '#000000'
+        : style === 'accent'
+        ? '#007AFF'
+        : '#FFFFFF';
+
     return {
       id: typeof o.id === 'string' && o.id ? o.id : `txt_norm_${idx}_${oIdx}`,
       text: typeof o.text === 'string' ? o.text : '',
-      style: (['clean', 'bubble_dark', 'bubble_light', 'accent'].includes(String(o.style))
-        ? o.style
-        : 'bubble_light') as StoryItem['textOverlays'][number]['style'],
-      color: typeof o.color === 'string' ? o.color : '#1C1C1E',
-      size: (['sm', 'md', 'lg'].includes(String(o.size)) ? o.size : 'md') as
-        | 'sm'
-        | 'md'
-        | 'lg',
+      style,
+      color: typeof o.color === 'string' && o.color ? o.color : defaultColor,
+      bgColor: typeof o.bgColor === 'string' && o.bgColor ? o.bgColor : defaultBg,
+      bgOpacity: Number.isFinite(rawOpacity)
+        ? Math.min(100, Math.max(0, Math.round(rawOpacity)))
+        : style === 'clean'
+        ? 0
+        : style === 'bubble_dark'
+        ? 75
+        : 95,
+      fontClass: (validFontClasses.has(rawFont) ? rawFont : '') as FontClass | '',
+      size,
+      fontSizePx: Number.isFinite(rawSizePx) && rawSizePx > 0
+        ? Math.min(42, Math.max(10, Math.round(rawSizePx)))
+        : defaultSizePx,
       align: (['left', 'center', 'right'].includes(String(o.align)) ? o.align : 'center') as
         | 'left'
         | 'center'
         | 'right',
-      xPercent: Math.min(90, Math.max(10, Number(o.xPercent) || 50)),
-      yPercent: Math.min(84, Math.max(16, Number(o.yPercent) || 48)),
+      rotationDeg: Number.isFinite(rawRot)
+        ? Math.min(45, Math.max(-45, Math.round(rawRot)))
+        : 0,
+      xPercent: Math.min(94, Math.max(6, Number.isFinite(Number(o.xPercent)) ? Number(o.xPercent) : 50)),
+      yPercent: Math.min(94, Math.max(6, Number.isFinite(Number(o.yPercent)) ? Number(o.yPercent) : 48)),
     };
   });
 
@@ -849,7 +988,7 @@ export function normalizeProfileObject(
         normalizeContentItem(
           {
             ...rawPost,
-            id: `content_migrated_post_${Date.now()}`,
+            id: 'content_migrated_post_0',
             kind: 'feed',
             feedType: rawPost.photos.length > 1 ? 'carousel' : 'single',
             pinned: true,
@@ -1213,6 +1352,92 @@ export function parseImportedJsonToProfiles(parsed: unknown): IGProfileState[] |
   return null;
 }
 
+export function normalizeProjectObject(
+  raw: unknown,
+  idx = 0
+): ProjectWorkspace {
+  const obj = (raw || {}) as Record<string, unknown>;
+  const rawProfiles = Array.isArray(obj.profiles) ? obj.profiles : [];
+  const profiles =
+    rawProfiles.length > 0
+      ? rawProfiles.map((p) =>
+          normalizeProfileObject(p as Record<string, unknown>)
+        )
+      : [getNewProjectProfileState(1, `profile_proj_${idx}_0`)];
+  const requestedActive =
+    typeof obj.activeProfileId === 'string' ? obj.activeProfileId : '';
+  const activeProf =
+    profiles.find((p) => p.id === requestedActive) || profiles[0];
+
+  return {
+    id:
+      typeof obj.id === 'string' && obj.id
+        ? obj.id
+        : `project_norm_${idx}`,
+    name:
+      typeof obj.name === 'string' && obj.name.trim()
+        ? obj.name.trim()
+        : idx === 0
+        ? 'Proyek Utama'
+        : `Proyek ${idx + 1}`,
+    createdAt:
+      typeof obj.createdAt === 'string' && obj.createdAt
+        ? obj.createdAt
+        : '2026-11-18T00:00:00.000Z',
+    updatedAt:
+      typeof obj.updatedAt === 'string' && obj.updatedAt
+        ? obj.updatedAt
+        : '2026-11-18T00:00:00.000Z',
+    activeProfileId: activeProf.id,
+    profiles,
+  };
+}
+
+export function parseImportedJsonToProjects(
+  parsed: unknown,
+  fallbackProjectName = 'Proyek Impor'
+): ProjectWorkspace[] | null {
+  if (!parsed) return null;
+
+  if (typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const obj = parsed as Record<string, unknown>;
+
+    // v8 multi-project format
+    if (Array.isArray(obj.projects) && obj.projects.length > 0) {
+      return obj.projects.map((proj, idx) => {
+        const norm = normalizeProjectObject(proj, idx);
+        norm.id = `project_${Date.now()}_${idx}_${Math.random()
+          .toString(36)
+          .slice(2, 6)}`;
+        return norm;
+      });
+    }
+
+    // v8 single project wrapper
+    if (obj.project && typeof obj.project === 'object') {
+      const norm = normalizeProjectObject(obj.project, 0);
+      norm.id = `project_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      return [norm];
+    }
+  }
+
+  // Fallback: legacy single-workspace or single-profile backups -> wrap into a Proyek
+  const profiles = parseImportedJsonToProfiles(parsed);
+  if (!profiles || profiles.length === 0) return null;
+
+  const nowIso = new Date().toISOString();
+  return [
+    {
+      id: `project_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: fallbackProjectName,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      activeProfileId: profiles[0].id,
+      profiles,
+    },
+  ];
+}
+
 export function formatIndonesianDate(isoDate: string): string {
   if (!isoDate) return '';
   const months = [
@@ -1306,4 +1531,21 @@ export function getFontFamilyCssRule(fontClass: FontClass): string {
     'font-playfair': "'Playfair Display', serif",
   };
   return map[fontClass] || map['font-inter'];
+}
+
+export function hexToRgba(hex: string, opacityPercent = 100): string {
+  const clean = (hex || '#FFFFFF').trim().replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const num = parseInt(full, 16);
+  const r = Number.isFinite(num) ? (num >> 16) & 255 : 255;
+  const g = Number.isFinite(num) ? (num >> 8) & 255 : 255;
+  const b = Number.isFinite(num) ? num & 255 : 255;
+  const a = Math.min(1, Math.max(0, opacityPercent / 100));
+  return `rgba(${r}, ${g}, ${b}, ${Number(a.toFixed(2))})`;
 }

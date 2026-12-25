@@ -11,7 +11,6 @@ import {
   Palette,
   HardDriveDownload,
   Code2,
-  HardDrive,
   Plus,
   ArrowRight,
   Images,
@@ -26,29 +25,34 @@ import type {
   DriveAssetCategory,
   DriveAssetItem,
   DriveBackupFile,
+  DriveReorganizeResult,
   IGProfileState,
   MobileViewMode,
   PostAspectRatio,
   PreviewTab,
+  ProjectWorkspace,
   StoryItem,
   StudioMode,
-  WorkspaceState,
+  StudioRootState,
 } from '@/types/profile';
 import {
+  createBlankProject,
   createContentItem,
   createPostSlideItem,
   createSolidPlaceholderDataUrl,
   createStoryItem,
   getBlankProfileState,
   getContentsByKind,
-  getDefaultProfileState,
+  getDefaultProjectState,
   LEGACY_STORAGE_KEYS,
   MAX_MEDIA_ITEMS,
   MAX_POST_SLIDES,
   MAX_STORY_ITEMS,
   normalizeProfileObject,
-  parseImportedJsonToProfiles,
+  normalizeProjectObject,
+  parseImportedJsonToProjects,
   PLAIN_COLORS,
+  PROJECTS_STORAGE_KEY,
   reorderArray,
   reorderKindInContents,
   WORKSPACE_STORAGE_KEY,
@@ -63,6 +67,7 @@ import {
   listDriveWebpAssets,
   loadDriveBackupText,
   mapCropTargetToDriveCategory,
+  reorganizeDriveFolders,
   saveWorkspaceBackupToDrive,
   signInWithGoogleDrive,
   signOutGoogle,
@@ -70,7 +75,6 @@ import {
 } from '@/lib/firebase-drive';
 import {
   renderPhoneViewportImage,
-  type ExportImageFormat,
   type RenderedImageResult,
 } from '@/lib/render-export';
 import GoogleSignInButton from '@/components/GoogleSignInButton';
@@ -78,6 +82,8 @@ import WorkspaceToolbar from '@/components/WorkspaceToolbar';
 import StudioSidebar, { type ContentFilterKind } from '@/components/StudioSidebar';
 import ProfileOverviewCard from '@/components/ProfileOverviewCard';
 import ProfileBankModal from '@/components/ProfileBankModal';
+import ProjectManagerModal from '@/components/ProjectManagerModal';
+import BackupManagerModal from '@/components/BackupManagerModal';
 import PhonePreview, { type PreviewEditSection } from '@/components/PhonePreview';
 import PostPreview, { type PostPreviewEditSection } from '@/components/PostPreview';
 import StoryPreview from '@/components/StoryPreview';
@@ -98,10 +104,9 @@ import ContentItemEditor, {
 } from '@/components/editors/ContentItemEditor';
 import StoryEditor, { type StoryEditorTab } from '@/components/editors/StoryEditor';
 import PhoneAppearanceEditor from '@/components/editors/PhoneAppearanceEditor';
-import SaveLoadDriveEditor from '@/components/editors/SaveLoadDriveEditor';
 import EmbedHtmlEditor from '@/components/editors/EmbedHtmlEditor';
 
-type FakeProfileEditorTab = 'highlights' | 'appearance' | 'save';
+type FakeProfileEditorTab = 'highlights' | 'appearance' | 'embed';
 
 const TOP_MODULES: {
   id: StudioMode;
@@ -109,7 +114,7 @@ const TOP_MODULES: {
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'profiles', label: 'Profil', shortLabel: 'Profil', icon: UserIcon },
+  { id: 'profiles', label: 'Profile', shortLabel: 'Profile', icon: UserIcon },
   {
     id: 'profile_view',
     label: 'Fake Profile',
@@ -127,6 +132,7 @@ const TOP_MODULES: {
 
 type PendingConfirm =
   | { type: 'reset' }
+  | { type: 'delete_project'; projectId: string }
   | { type: 'delete_profile'; profileId: string }
   | { type: 'overwrite_drive'; fileName: string; fileId: string }
   | { type: 'delete_drive_backup'; file: DriveBackupFile }
@@ -140,9 +146,9 @@ function mapContentKindToDriveCategory(kind: ContentKind): DriveAssetCategory {
 }
 
 export default function NarrativeStudioApp() {
-  const [workspace, setWorkspace] = useState<WorkspaceState>(() => {
-    const def = getDefaultProfileState();
-    return { activeProfileId: def.id, profiles: [def] };
+  const [rootState, setRootState] = useState<StudioRootState>(() => {
+    const defProject = getDefaultProjectState();
+    return { activeProjectId: defProject.id, projects: [defProject] };
   });
   const [hydrated, setHydrated] = useState(false);
 
@@ -152,7 +158,6 @@ export default function NarrativeStudioApp() {
   // Contextual sub-selections
   const [profileViewTab, setProfileViewTab] =
     useState<FakeProfileEditorTab>('highlights');
-  const [saveSubTab, setSaveSubTab] = useState<'drive' | 'embed'>('drive');
 
   const [contentFilter, setContentFilter] = useState<ContentFilterKind>('all');
   const [activeContentId, setActiveContentId] = useState<string>('');
@@ -162,11 +167,14 @@ export default function NarrativeStudioApp() {
 
   const [activeStoryId, setActiveStoryId] = useState<string>('');
   const [storyEditorTab, setStoryEditorTab] = useState<StoryEditorTab>('media');
+  const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
 
-  // Mobile 4-button navigation
+  // Mobile 4-button navigation & standalone modals
   const [mobileView, setMobileView] = useState<MobileViewMode>('edit');
   const [mobileExportOpen, setMobileExportOpen] = useState(false);
   const [profileBankOpen, setProfileBankOpen] = useState(false);
+  const [projectManagerOpen, setProjectManagerOpen] = useState(false);
+  const [backupModalOpen, setBackupModalOpen] = useState(false);
 
   const [saveStatusText, setSaveStatusText] = useState('Tersimpan di Browser');
   const [storageBytes, setStorageBytes] = useState(0);
@@ -178,6 +186,9 @@ export default function NarrativeStudioApp() {
   const [driveBackups, setDriveBackups] = useState<DriveBackupFile[]>([]);
   const [driveAssetsCount, setDriveAssetsCount] = useState(0);
   const [isDriveLoading, setIsDriveLoading] = useState(false);
+  const [isReorganizingDrive, setIsReorganizingDrive] = useState(false);
+  const [driveReorganizeResult, setDriveReorganizeResult] =
+    useState<DriveReorganizeResult | null>(null);
   const [driveStatusMessage, setDriveStatusMessage] = useState<{
     text: string;
     isError?: boolean;
@@ -194,13 +205,13 @@ export default function NarrativeStudioApp() {
   const [cropRequest, setCropRequest] = useState<CropRequest | null>(null);
   const [cropImageEl, setCropImageEl] = useState<HTMLImageElement | null>(null);
 
-  // Render export refs
+  // Render export refs (JPG only)
   const captureAreaRef = useRef<HTMLDivElement | null>(null);
   const postCaptureAreaRef = useRef<HTMLDivElement | null>(null);
   const storyCaptureAreaRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollContentRef = useRef<HTMLDivElement | null>(null);
-  const [isRendering, setIsRendering] = useState<ExportImageFormat | null>(null);
+  const [isRendering, setIsRendering] = useState(false);
   const [renderResult, setRenderResult] = useState<RenderedImageResult | null>(null);
 
   // Embed live preview modal
@@ -216,12 +227,21 @@ export default function NarrativeStudioApp() {
 
   const isGoogleConnected = Boolean(googleUser && hasDriveToken);
 
+  const activeProject = useMemo<ProjectWorkspace>(() => {
+    return (
+      rootState.projects.find((proj) => proj.id === rootState.activeProjectId) ||
+      rootState.projects[0]
+    );
+  }, [rootState]);
+
+  const workspace = activeProject;
+
   const activeProfile = useMemo(() => {
     return (
-      workspace.profiles.find((p) => p.id === workspace.activeProfileId) ||
-      workspace.profiles[0]
+      activeProject.profiles.find((p) => p.id === activeProject.activeProfileId) ||
+      activeProject.profiles[0]
     );
-  }, [workspace]);
+  }, [activeProject]);
 
   const activeContent = useMemo<ContentItem | undefined>(() => {
     if (!activeProfile.contents.length) return undefined;
@@ -252,34 +272,72 @@ export default function NarrativeStudioApp() {
     [activeProfile]
   );
 
-  // 1. Hydrate from localStorage on mount via queueMicrotask
+  // 1. Hydrate from localStorage on mount via queueMicrotask (supports v2 Proyek & legacy workspace migration)
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
       try {
-        let raw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
-        if (!raw) {
+        const projectsRaw = localStorage.getItem(PROJECTS_STORAGE_KEY);
+        if (projectsRaw) {
+          const parsed = JSON.parse(projectsRaw) as {
+            activeProjectId?: string;
+            projects?: unknown[];
+          };
+          if (parsed && Array.isArray(parsed.projects) && parsed.projects.length > 0) {
+            const normalizedProjects = parsed.projects.map((proj, idx) =>
+              normalizeProjectObject(proj, idx)
+            );
+            const activeProj =
+              normalizedProjects.find((p) => p.id === parsed.activeProjectId) ||
+              normalizedProjects[0];
+            const activeProf =
+              activeProj.profiles.find(
+                (p) => p.id === activeProj.activeProfileId
+              ) || activeProj.profiles[0];
+            setRootState({
+              activeProjectId: activeProj.id,
+              projects: normalizedProjects,
+            });
+            setActiveContentId(activeProf.contents[0]?.id || '');
+            setActiveStoryId(activeProf.stories[0]?.id || '');
+            return;
+          }
+        }
+
+        // Fallback: migrate older single-workspace storage into "Proyek Utama"
+        let legacyRaw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
+        if (!legacyRaw) {
           for (const legacyKey of LEGACY_STORAGE_KEYS) {
-            const legacyRaw = localStorage.getItem(legacyKey);
-            if (legacyRaw) {
-              raw = legacyRaw;
+            const candidate = localStorage.getItem(legacyKey);
+            if (candidate) {
+              legacyRaw = candidate;
               break;
             }
           }
         }
-        if (raw) {
-          const parsed = JSON.parse(raw) as {
+        if (legacyRaw) {
+          const parsed = JSON.parse(legacyRaw) as {
             activeProfileId?: string;
             profiles?: Record<string, unknown>[];
           };
           if (parsed && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
             const normalized = parsed.profiles.map(normalizeProfileObject);
-            const found = normalized.find((p) => p.id === parsed.activeProfileId);
-            const activeProf = found || normalized[0];
-            setWorkspace({
+            const activeProf =
+              normalized.find((p) => p.id === parsed.activeProfileId) ||
+              normalized[0];
+            const nowIso = new Date().toISOString();
+            const migratedProject: ProjectWorkspace = {
+              id: 'project_default_utama',
+              name: 'Proyek Utama',
+              createdAt: nowIso,
+              updatedAt: nowIso,
               activeProfileId: activeProf.id,
               profiles: normalized,
+            };
+            setRootState({
+              activeProjectId: migratedProject.id,
+              projects: [migratedProject],
             });
             setActiveContentId(activeProf.contents[0]?.id || '');
             setActiveStoryId(activeProf.stories[0]?.id || '');
@@ -296,14 +354,14 @@ export default function NarrativeStudioApp() {
     };
   }, []);
 
-  // 2. Persist workspace to localStorage
+  // 2. Persist multi-Proyek root state to localStorage
   useEffect(() => {
     if (!hydrated) return;
     const timer = setTimeout(() => {
       try {
-        const serialized = JSON.stringify(workspace);
+        const serialized = JSON.stringify(rootState);
         setStorageBytes(new Blob([serialized]).size);
-        localStorage.setItem(WORKSPACE_STORAGE_KEY, serialized);
+        localStorage.setItem(PROJECTS_STORAGE_KEY, serialized);
         setSaveStatusText(
           hasDriveToken ? 'Tersimpan · Drive Siap' : 'Tersimpan di Browser'
         );
@@ -313,7 +371,7 @@ export default function NarrativeStudioApp() {
       }
     }, 200);
     return () => clearTimeout(timer);
-  }, [workspace, hydrated, hasDriveToken]);
+  }, [rootState, hydrated, hasDriveToken]);
 
   // 3. Google Auth & Drive files listener
   const refreshDriveFiles = useCallback(async (tokenOverride?: string | null) => {
@@ -351,16 +409,31 @@ export default function NarrativeStudioApp() {
     return () => unsubscribe();
   }, [refreshDriveFiles]);
 
-  const updateActiveProfile = useCallback(
-    (updater: (prev: IGProfileState) => IGProfileState) => {
-      setWorkspace((prev) => ({
+  const updateActiveProject = useCallback(
+    (updater: (prev: ProjectWorkspace) => ProjectWorkspace) => {
+      const nowIso = new Date().toISOString();
+      setRootState((prev) => ({
         ...prev,
-        profiles: prev.profiles.map((p) =>
-          p.id === prev.activeProfileId ? updater(p) : p
+        projects: prev.projects.map((proj) =>
+          proj.id === prev.activeProjectId
+            ? { ...updater(proj), updatedAt: nowIso }
+            : proj
         ),
       }));
     },
     []
+  );
+
+  const updateActiveProfile = useCallback(
+    (updater: (prev: IGProfileState) => IGProfileState) => {
+      updateActiveProject((proj) => ({
+        ...proj,
+        profiles: proj.profiles.map((p) =>
+          p.id === proj.activeProfileId ? updater(p) : p
+        ),
+      }));
+    },
+    [updateActiveProject]
   );
 
   // Content CRUD helpers
@@ -590,26 +663,111 @@ export default function NarrativeStudioApp() {
     []
   );
 
-  // Profile bank CRUD
+  // Proyek (Workspace) CRUD
+  const handleSelectProject = (projectId: string) => {
+    const nextProj = rootState.projects.find((p) => p.id === projectId);
+    if (!nextProj) return;
+    const nextProf =
+      nextProj.profiles.find((p) => p.id === nextProj.activeProfileId) ||
+      nextProj.profiles[0];
+    setRootState((prev) => ({ ...prev, activeProjectId: projectId }));
+    setActiveContentId(nextProf?.contents[0]?.id || '');
+    setActiveStoryId(nextProf?.stories[0]?.id || '');
+    setActiveSlideIndex(0);
+    setSelectedOverlayId(null);
+    setContentFilter('all');
+  };
+
+  const handleCreateProject = (name: string) => {
+    const newProj = createBlankProject(name);
+    setRootState((prev) => ({
+      activeProjectId: newProj.id,
+      projects: [...prev.projects, newProj],
+    }));
+    setActiveContentId('');
+    setActiveStoryId('');
+    setActiveSlideIndex(0);
+    setSelectedOverlayId(null);
+    setContentFilter('all');
+    setStudioMode('profiles');
+    setMobileView('edit');
+  };
+
+  const handleRenameProject = (projectId: string, name: string) => {
+    const nowIso = new Date().toISOString();
+    setRootState((prev) => ({
+      ...prev,
+      projects: prev.projects.map((proj) =>
+        proj.id === projectId ? { ...proj, name, updatedAt: nowIso } : proj
+      ),
+    }));
+  };
+
+  const handleDuplicateProject = (projectId: string) => {
+    const target = rootState.projects.find((p) => p.id === projectId);
+    if (!target) return;
+    const nowIso = new Date().toISOString();
+    const cloned: ProjectWorkspace = JSON.parse(JSON.stringify(target));
+    cloned.id = `project_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    cloned.name = `${cloned.name} (Copy)`;
+    cloned.createdAt = nowIso;
+    cloned.updatedAt = nowIso;
+    const activeProf =
+      cloned.profiles.find((p) => p.id === cloned.activeProfileId) ||
+      cloned.profiles[0];
+    setRootState((prev) => ({
+      activeProjectId: cloned.id,
+      projects: [...prev.projects, cloned],
+    }));
+    setActiveContentId(activeProf?.contents[0]?.id || '');
+    setActiveStoryId(activeProf?.stories[0]?.id || '');
+    setActiveSlideIndex(0);
+    setSelectedOverlayId(null);
+  };
+
+  const executeDeleteProject = (projectId: string) => {
+    if (rootState.projects.length <= 1) return;
+    const idx = rootState.projects.findIndex((p) => p.id === projectId);
+    const nextProjects = rootState.projects.filter((p) => p.id !== projectId);
+    const nextActive =
+      rootState.activeProjectId === projectId
+        ? nextProjects[Math.max(0, idx - 1)] || nextProjects[0]
+        : nextProjects.find((p) => p.id === rootState.activeProjectId) ||
+          nextProjects[0];
+    const nextProf =
+      nextActive.profiles.find((p) => p.id === nextActive.activeProfileId) ||
+      nextActive.profiles[0];
+    setRootState({
+      activeProjectId: nextActive.id,
+      projects: nextProjects,
+    });
+    setActiveContentId(nextProf?.contents[0]?.id || '');
+    setActiveStoryId(nextProf?.stories[0]?.id || '');
+    setActiveSlideIndex(0);
+    setSelectedOverlayId(null);
+  };
+
+  // Profile bank CRUD (scoped to active Proyek)
   const handleSelectProfile = (id: string) => {
-    const nextProf = workspace.profiles.find((p) => p.id === id);
-    setWorkspace((prev) => ({ ...prev, activeProfileId: id }));
+    const nextProf = activeProject.profiles.find((p) => p.id === id);
+    updateActiveProject((proj) => ({ ...proj, activeProfileId: id }));
     setActiveContentId(nextProf?.contents[0]?.id || '');
     setActiveStoryId(nextProf?.stories[0]?.id || '');
     setActiveSlideIndex(0);
   };
 
   const handleCreateNewProfile = (username?: string, displayName?: string) => {
-    const blank = getBlankProfileState(workspace.profiles.length + 1);
+    const blank = getBlankProfileState(activeProject.profiles.length + 1);
     if (username) {
       blank.profile.username = username.replace(/^@+/, '');
     }
     if (displayName) {
       blank.profile.displayName = displayName;
     }
-    setWorkspace((prev) => ({
+    updateActiveProject((proj) => ({
+      ...proj,
       activeProfileId: blank.id,
-      profiles: [...prev.profiles, blank],
+      profiles: [...proj.profiles, blank],
     }));
     setActiveContentId(blank.contents[0]?.id || '');
     setActiveStoryId(blank.stories[0]?.id || '');
@@ -622,24 +780,25 @@ export default function NarrativeStudioApp() {
     id: string,
     patch: { username?: string; displayName?: string }
   ) => {
-    setWorkspace((prev) => ({
-      ...prev,
-      profiles: prev.profiles.map((p) =>
+    updateActiveProject((proj) => ({
+      ...proj,
+      profiles: proj.profiles.map((p) =>
         p.id === id ? { ...p, profile: { ...p.profile, ...patch } } : p
       ),
     }));
   };
 
   const handleDuplicateProfileById = (id: string) => {
-    const target = workspace.profiles.find((p) => p.id === id);
+    const target = activeProject.profiles.find((p) => p.id === id);
     if (!target) return;
     const cloned: IGProfileState = JSON.parse(JSON.stringify(target));
     cloned.id = `profile_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     cloned.profile.username = `${cloned.profile.username || 'user'}_copy`;
-    cloned.profile.displayName = `${cloned.profile.displayName || 'Profil'} (Copy)`;
-    setWorkspace((prev) => ({
+    cloned.profile.displayName = `${cloned.profile.displayName || 'Profile'} (Copy)`;
+    updateActiveProject((proj) => ({
+      ...proj,
       activeProfileId: cloned.id,
-      profiles: [...prev.profiles, cloned],
+      profiles: [...proj.profiles, cloned],
     }));
     setActiveContentId(cloned.contents[0]?.id || '');
     setActiveStoryId(cloned.stories[0]?.id || '');
@@ -647,34 +806,36 @@ export default function NarrativeStudioApp() {
   };
 
   const executeDeleteProfileById = (profileId: string) => {
-    if (workspace.profiles.length <= 1) return;
-    setWorkspace((prev) => {
-      const idx = prev.profiles.findIndex((p) => p.id === profileId);
-      const nextProfiles = prev.profiles.filter((p) => p.id !== profileId);
-      const nextActive =
-        prev.activeProfileId === profileId
-          ? nextProfiles[Math.max(0, idx - 1)] || nextProfiles[0]
-          : nextProfiles.find((p) => p.id === prev.activeProfileId) ||
-            nextProfiles[0];
-      setActiveContentId(nextActive.contents[0]?.id || '');
-      setActiveStoryId(nextActive.stories[0]?.id || '');
-      return {
-        activeProfileId: nextActive.id,
-        profiles: nextProfiles,
-      };
-    });
+    if (activeProject.profiles.length <= 1) return;
+    const idx = activeProject.profiles.findIndex((p) => p.id === profileId);
+    const nextProfiles = activeProject.profiles.filter((p) => p.id !== profileId);
+    const nextActive =
+      activeProject.activeProfileId === profileId
+        ? nextProfiles[Math.max(0, idx - 1)] || nextProfiles[0]
+        : nextProfiles.find((p) => p.id === activeProject.activeProfileId) ||
+          nextProfiles[0];
+    updateActiveProject((proj) => ({
+      ...proj,
+      activeProfileId: nextActive.id,
+      profiles: nextProfiles,
+    }));
+    setActiveContentId(nextActive.contents[0]?.id || '');
+    setActiveStoryId(nextActive.stories[0]?.id || '');
     setActiveSlideIndex(0);
   };
 
   const executeResetDefault = () => {
     try {
+      localStorage.removeItem(PROJECTS_STORAGE_KEY);
       localStorage.removeItem(WORKSPACE_STORAGE_KEY);
     } catch {}
-    const def = getDefaultProfileState();
-    setWorkspace({ activeProfileId: def.id, profiles: [def] });
-    setActiveContentId(def.contents[0]?.id || '');
-    setActiveStoryId(def.stories[0]?.id || '');
+    const defProject = getDefaultProjectState();
+    const defProfile = defProject.profiles[0];
+    setRootState({ activeProjectId: defProject.id, projects: [defProject] });
+    setActiveContentId(defProfile.contents[0]?.id || '');
+    setActiveStoryId(defProfile.stories[0]?.id || '');
     setActiveSlideIndex(0);
+    setSelectedOverlayId(null);
     setStudioMode('profile_view');
     setProfileViewTab('highlights');
   };
@@ -984,18 +1145,17 @@ export default function NarrativeStudioApp() {
     img.src = dataUrl;
   };
 
-  // Export PNG / JPG
-  const handleExportImage = async (format: ExportImageFormat) => {
+  // Export JPG Only
+  const handleExportJpg = async () => {
     if (studioMode === 'story') {
       const storyEl = storyCaptureAreaRef.current;
       if (!storyEl) return;
-      setIsRendering(format);
+      setIsRendering(true);
       try {
         const rendered = await renderPhoneViewportImage({
           captureArea: storyEl,
           theme: 'dark',
           username: activeProfile.profile.username,
-          format,
           filePrefix: 'ig_story',
           fixedHeight: 'auto',
         });
@@ -1009,7 +1169,7 @@ export default function NarrativeStudioApp() {
       } catch (err) {
         console.error('Render story gagal:', err);
       } finally {
-        setIsRendering(null);
+        setIsRendering(false);
       }
       return;
     }
@@ -1017,13 +1177,12 @@ export default function NarrativeStudioApp() {
     if (studioMode === 'content') {
       const postCaptureArea = postCaptureAreaRef.current;
       if (!postCaptureArea) return;
-      setIsRendering(format);
+      setIsRendering(true);
       try {
         const rendered = await renderPhoneViewportImage({
           captureArea: postCaptureArea,
           theme: activeProfile.profileTheme,
           username: activeProfile.profile.username,
-          format,
           filePrefix: 'ig_post',
           fixedHeight: 'auto',
         });
@@ -1037,7 +1196,7 @@ export default function NarrativeStudioApp() {
       } catch (err) {
         console.error('Render konten gagal:', err);
       } finally {
-        setIsRendering(null);
+        setIsRendering(false);
       }
       return;
     }
@@ -1047,7 +1206,7 @@ export default function NarrativeStudioApp() {
     const scrollContent = scrollContentRef.current;
     if (!captureArea || !scrollContainer || !scrollContent) return;
 
-    setIsRendering(format);
+    setIsRendering(true);
     try {
       const rendered = await renderPhoneViewportImage({
         captureArea,
@@ -1055,7 +1214,6 @@ export default function NarrativeStudioApp() {
         scrollContent,
         theme: activeProfile.profileTheme,
         username: activeProfile.profile.username,
-        format,
         filePrefix: 'ig_profile',
         fixedHeight: 790,
       });
@@ -1069,42 +1227,62 @@ export default function NarrativeStudioApp() {
     } catch (err) {
       console.error('Render gagal:', err);
     } finally {
-      setIsRendering(null);
+      setIsRendering(false);
     }
   };
 
-  // Local JSON Export / Import
-  const handleExportLocalJson = (scope: 'all' | 'active', baseName: string) => {
+  // Local JSON Export / Import (v8 multi-Proyek with legacy fallback)
+  const handleExportLocalJson = (
+    scope: 'all_projects' | 'active_project' | 'active_profile',
+    baseName: string
+  ) => {
     const cleanBase = (baseName || 'narrative_fake_ig_backup')
       .trim()
       .replace(/[^a-zA-Z0-9_-]/g, '_');
 
+    const safeProjectName = (activeProject.name || 'proyek').replace(
+      /[^a-zA-Z0-9_-]/g,
+      '_'
+    );
+    const safeHandle = (activeProfile.profile.username || 'profile').replace(
+      /[^a-zA-Z0-9_-]/g,
+      '_'
+    );
+
     const payload =
-      scope === 'active'
+      scope === 'active_profile'
         ? {
             app: 'Narrative Studio — Fake IG',
-            version: 7,
+            version: 8,
             exportedAt: new Date().toISOString(),
             exportScope: 'single_profile',
             activeProfileId: activeProfile.id,
             profiles: [activeProfile],
           }
+        : scope === 'active_project'
+        ? {
+            app: 'Narrative Studio — Fake IG',
+            version: 8,
+            exportedAt: new Date().toISOString(),
+            exportScope: 'single_project',
+            activeProjectId: activeProject.id,
+            projects: [activeProject],
+          }
         : {
             app: 'Narrative Studio — Fake IG',
-            version: 7,
+            version: 8,
             exportedAt: new Date().toISOString(),
-            exportScope: 'full_workspace',
-            activeProfileId: workspace.activeProfileId,
-            profiles: workspace.profiles,
+            exportScope: 'all_projects',
+            activeProjectId: rootState.activeProjectId,
+            projects: rootState.projects,
           };
 
     const fileName =
-      scope === 'active'
-        ? `${cleanBase}_${(activeProfile.profile.username || 'profil').replace(
-            /[^a-zA-Z0-9_-]/g,
-            '_'
-          )}.json`
-        : `${cleanBase}_semua_${workspace.profiles.length}_profil.json`;
+      scope === 'active_profile'
+        ? `${cleanBase}_${safeHandle}.json`
+        : scope === 'active_project'
+        ? `${cleanBase}_proyek_${safeProjectName}.json`
+        : `${cleanBase}_semua_${rootState.projects.length}_proyek.json`;
 
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json;charset=utf-8',
@@ -1123,7 +1301,7 @@ export default function NarrativeStudioApp() {
     });
   };
 
-  // Full Drive asset hydration across Avatar, Viewer Avatar, Highlights, Contents[] slides & Stories[]
+  // Full Drive asset hydration across all imported Proyek -> Profiles -> Avatars, Highlights, Contents & Stories
   const applyImportedJson = async (
     jsonText: string,
     fileName: string,
@@ -1132,9 +1310,12 @@ export default function NarrativeStudioApp() {
   ) => {
     try {
       const parsed: unknown = JSON.parse(jsonText);
-      const normalizedList = parseImportedJsonToProfiles(parsed);
+      const fallbackName =
+        fileName.replace(/\.json$/i, '').replace(/[_-]+/g, ' ').trim() ||
+        'Proyek Impor';
+      const importedProjects = parseImportedJsonToProjects(parsed, fallbackName);
 
-      if (!normalizedList) {
+      if (!importedProjects) {
         setDriveStatusMessage({
           text: 'Format file JSON tidak dikenali sebagai data Narrative Studio — Fake IG.',
           isError: true,
@@ -1142,99 +1323,110 @@ export default function NarrativeStudioApp() {
         return;
       }
 
-      if (normalizedList.length === 0) {
+      if (importedProjects.length === 0) {
         setDriveStatusMessage({
-          text: 'File JSON tersebut tidak berisi data profil.',
+          text: 'File JSON tersebut tidak berisi data proyek.',
           isError: true,
         });
         return;
       }
 
       if (driveTokenForHydration) {
-        for (const prof of normalizedList) {
-          if (
-            prof.profile.avatarDriveFileId &&
-            !prof.profile.avatar.startsWith('data:image/webp')
-          ) {
-            try {
-              prof.profile.avatar = await fetchDriveAssetAsDataUrl(
-                driveTokenForHydration,
-                prof.profile.avatarDriveFileId
-              );
-            } catch {}
-          }
-
-          if (
-            prof.profile.viewerAvatarDriveFileId &&
-            !prof.profile.viewerAvatar.startsWith('data:image/webp')
-          ) {
-            try {
-              prof.profile.viewerAvatar = await fetchDriveAssetAsDataUrl(
-                driveTokenForHydration,
-                prof.profile.viewerAvatarDriveFileId
-              );
-            } catch {}
-          }
-
-          for (const hl of prof.highlightsConfig.items) {
-            if (hl.driveFileId && !hl.img.startsWith('data:image/webp')) {
+        for (const proj of importedProjects) {
+          for (const prof of proj.profiles) {
+            if (
+              prof.profile.avatarDriveFileId &&
+              !prof.profile.avatar.startsWith('data:image/webp')
+            ) {
               try {
-                hl.img = await fetchDriveAssetAsDataUrl(
+                prof.profile.avatar = await fetchDriveAssetAsDataUrl(
                   driveTokenForHydration,
-                  hl.driveFileId
+                  prof.profile.avatarDriveFileId
                 );
               } catch {}
             }
-          }
 
-          for (const item of prof.contents) {
-            for (const sl of item.photos) {
-              if (sl.driveFileId && !sl.img.startsWith('data:image/webp')) {
+            if (
+              prof.profile.viewerAvatarDriveFileId &&
+              !prof.profile.viewerAvatar.startsWith('data:image/webp')
+            ) {
+              try {
+                prof.profile.viewerAvatar = await fetchDriveAssetAsDataUrl(
+                  driveTokenForHydration,
+                  prof.profile.viewerAvatarDriveFileId
+                );
+              } catch {}
+            }
+
+            for (const hl of prof.highlightsConfig.items) {
+              if (hl.driveFileId && !hl.img.startsWith('data:image/webp')) {
                 try {
-                  sl.img = await fetchDriveAssetAsDataUrl(
+                  hl.img = await fetchDriveAssetAsDataUrl(
                     driveTokenForHydration,
-                    sl.driveFileId
+                    hl.driveFileId
+                  );
+                } catch {}
+              }
+            }
+
+            for (const item of prof.contents) {
+              for (const sl of item.photos) {
+                if (sl.driveFileId && !sl.img.startsWith('data:image/webp')) {
+                  try {
+                    sl.img = await fetchDriveAssetAsDataUrl(
+                      driveTokenForHydration,
+                      sl.driveFileId
+                    );
+                  } catch {}
+                }
+              }
+            }
+
+            for (const st of prof.stories) {
+              if (st.driveFileId && !st.img.startsWith('data:image/webp')) {
+                try {
+                  st.img = await fetchDriveAssetAsDataUrl(
+                    driveTokenForHydration,
+                    st.driveFileId
                   );
                 } catch {}
               }
             }
           }
-
-          for (const st of prof.stories) {
-            if (st.driveFileId && !st.img.startsWith('data:image/webp')) {
-              try {
-                st.img = await fetchDriveAssetAsDataUrl(
-                  driveTokenForHydration,
-                  st.driveFileId
-                );
-              } catch {}
-            }
-          }
         }
       }
 
-      setWorkspace((prev) => {
+      const targetProj =
+        mode === 'replace'
+          ? importedProjects[0]
+          : importedProjects[importedProjects.length - 1];
+      const targetProf =
+        targetProj.profiles.find((p) => p.id === targetProj.activeProfileId) ||
+        targetProj.profiles[0];
+
+      setRootState((prev) => {
         if (mode === 'replace') {
-          const first = normalizedList[0];
-          setActiveContentId(first.contents[0]?.id || '');
-          setActiveStoryId(first.stories[0]?.id || '');
           return {
-            activeProfileId: first.id,
-            profiles: normalizedList,
+            activeProjectId: importedProjects[0].id,
+            projects: importedProjects,
           };
         }
-        const lastAdded = normalizedList[normalizedList.length - 1];
-        setActiveContentId(lastAdded.contents[0]?.id || '');
-        setActiveStoryId(lastAdded.stories[0]?.id || '');
         return {
-          activeProfileId: lastAdded.id,
-          profiles: [...prev.profiles, ...normalizedList],
+          activeProjectId: targetProj.id,
+          projects: [...prev.projects, ...importedProjects],
         };
       });
+      setActiveContentId(targetProf?.contents[0]?.id || '');
+      setActiveStoryId(targetProf?.stories[0]?.id || '');
       setActiveSlideIndex(0);
+      setSelectedOverlayId(null);
 
+      const totalProfiles = importedProjects.reduce(
+        (acc, p) => acc + p.profiles.length,
+        0
+      );
       setDriveStatusMessage({
-        text: `Berhasil memuat "${fileName}" (${normalizedList.length} profil).`,
+        text: `Berhasil memuat "${fileName}" (${importedProjects.length} proyek, ${totalProfiles} profile).`,
       });
     } catch {
       setDriveStatusMessage({
@@ -1244,7 +1436,7 @@ export default function NarrativeStudioApp() {
     }
   };
 
-  // Google Drive Save / Overwrite / Load / Batch WebP Sync
+  // Google Drive Save / Overwrite / Load / Batch WebP Sync / Manual Folder Reorganize
   const executeSaveBackupToDrive = async (
     fileName: string,
     existingFileId?: string
@@ -1262,10 +1454,11 @@ export default function NarrativeStudioApp() {
     try {
       const payload = {
         app: 'Narrative Studio — Fake IG',
-        version: 7,
+        version: 8,
         exportedAt: new Date().toISOString(),
-        activeProfileId: workspace.activeProfileId,
-        profiles: workspace.profiles,
+        exportScope: 'all_projects',
+        activeProjectId: rootState.activeProjectId,
+        projects: rootState.projects,
       };
       const cleanName = (fileName || 'narrative_fake_ig_backup')
         .trim()
@@ -1287,6 +1480,42 @@ export default function NarrativeStudioApp() {
       });
     } finally {
       setIsDriveLoading(false);
+    }
+  };
+
+  const handleReorganizeDriveFolders = async () => {
+    const token = getCachedDriveToken();
+    if (!token) {
+      setDriveStatusMessage({
+        text: 'Silakan login dengan Google terlebih dahulu.',
+        isError: true,
+      });
+      return;
+    }
+
+    setIsReorganizingDrive(true);
+    setDriveReorganizeResult(null);
+    try {
+      const result = await reorganizeDriveFolders(token);
+      setDriveReorganizeResult(result);
+      setDriveStatusMessage({
+        text:
+          result.movedFiles > 0 || result.mergedFolders > 0 || result.removedFolders > 0
+            ? `Folder Drive dirapikan: ${result.movedFiles} file dipindah, ${result.mergedFolders} folder digabung, ${result.removedFolders} folder kosong dihapus.`
+            : 'Struktur folder Google Drive Anda sudah rapi.',
+      });
+      setAssetPickerRefresh((n) => n + 1);
+      await refreshDriveFiles(token);
+    } catch (err) {
+      setDriveStatusMessage({
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Gagal merapikan struktur folder Google Drive.',
+        isError: true,
+      });
+    } finally {
+      setIsReorganizingDrive(false);
     }
   };
 
@@ -1474,6 +1703,8 @@ export default function NarrativeStudioApp() {
     try {
       if (pendingConfirm.type === 'reset') {
         executeResetDefault();
+      } else if (pendingConfirm.type === 'delete_project') {
+        executeDeleteProject(pendingConfirm.projectId);
       } else if (pendingConfirm.type === 'delete_profile') {
         executeDeleteProfileById(pendingConfirm.profileId);
       } else if (pendingConfirm.type === 'overwrite_drive') {
@@ -1522,22 +1753,36 @@ export default function NarrativeStudioApp() {
         open: true,
         title: 'Reset ke Pengaturan Awal?',
         description:
-          'Semua perubahan profil yang tersimpan di browser akan dikembalikan ke profil awal Narrative.',
+          'Semua proyek dan perubahan profile yang tersimpan di browser akan dikembalikan ke Proyek Utama bawaan.',
         confirmLabel: 'Ya, Reset Semua',
         destructive: true,
       };
     }
+    if (pendingConfirm.type === 'delete_project') {
+      const targetProj = rootState.projects.find(
+        (p) => p.id === pendingConfirm.projectId
+      );
+      return {
+        open: true,
+        title: 'Hapus Proyek?',
+        description: `Proyek "${
+          targetProj?.name || 'ini'
+        }" beserta seluruh Profile, Fake Content, dan Fake Story di dalamnya akan dihapus.`,
+        confirmLabel: 'Hapus Proyek',
+        destructive: true,
+      };
+    }
     if (pendingConfirm.type === 'delete_profile') {
-      const targetProf = workspace.profiles.find(
+      const targetProf = activeProject.profiles.find(
         (p) => p.id === pendingConfirm.profileId
       );
       return {
         open: true,
-        title: 'Hapus Profil dari Bank Profil?',
-        description: `Profil @${
+        title: 'Hapus Profile dari Bank Profile?',
+        description: `Profile @${
           targetProf?.profile.username || 'ini'
-        } beserta seluruh konten & proyek story-nya akan dihapus dari lembar kerja saat ini.`,
-        confirmLabel: 'Hapus Profil',
+        } beserta seluruh konten & story-nya akan dihapus dari proyek "${activeProject.name}".`,
+        confirmLabel: 'Hapus Profile',
         destructive: true,
       };
     }
@@ -1577,7 +1822,7 @@ export default function NarrativeStudioApp() {
         ? 'Highlights & Grid'
         : profileViewTab === 'appearance'
         ? 'Tampilan & OS'
-        : 'Simpan & Embed';
+        : 'Embed HTML';
     }
     if (studioMode === 'content') {
       if (!activeContent) return 'Kosong';
@@ -1602,7 +1847,7 @@ export default function NarrativeStudioApp() {
       ? 'Konten'
       : studioMode === 'story'
       ? 'Story'
-      : 'Profil';
+      : 'Profile';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F2F2F7] text-[#1C1C1E]">
@@ -1663,13 +1908,25 @@ export default function NarrativeStudioApp() {
             })}
           </nav>
 
-          <GoogleSignInButton
-            user={googleUser}
-            hasToken={hasDriveToken}
-            isSigningIn={isSigningIn}
-            onSignIn={handleGoogleSignIn}
-            onSignOut={handleGoogleSignOut}
-          />
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setBackupModalOpen(true)}
+              className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 text-xs font-semibold text-[#007AFF] bg-[#007AFF]/10 hover:bg-[#007AFF]/15 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Simpan & Backup (JSON lokal & Google Drive)"
+            >
+              <HardDriveDownload className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Simpan &amp; Backup</span>
+            </button>
+
+            <GoogleSignInButton
+              user={googleUser}
+              hasToken={hasDriveToken}
+              isSigningIn={isSigningIn}
+              onSignIn={handleGoogleSignIn}
+              onSignOut={handleGoogleSignOut}
+            />
+          </div>
         </div>
 
         {/* Mobile 4-Module Strip */}
@@ -1714,25 +1971,22 @@ export default function NarrativeStudioApp() {
       {/* CONTEXTUAL SUB-TOOLBAR */}
       <WorkspaceToolbar
         studioMode={studioMode}
-        profilesCount={workspace.profiles.length}
+        activeProjectName={activeProject.name}
+        projectsCount={rootState.projects.length}
+        profilesCount={activeProject.profiles.length}
         activeProfile={activeProfile}
         contextLabel={contextLabel}
         profileTheme={activeProfile.profileTheme}
         isRendering={isRendering}
         saveStatusText={saveStatusText}
         canExportImage={canExportImage}
+        onOpenProjectManager={() => setProjectManagerOpen(true)}
         onOpenProfileBank={() => setProfileBankOpen(true)}
-        onOpenSaveModal={() => {
-          setStudioMode('profile_view');
-          setProfileViewTab('save');
-          setSaveSubTab('drive');
-          setMobileView('edit');
-        }}
         onChangeTheme={(theme) =>
           updateActiveProfile((p) => ({ ...p, profileTheme: theme }))
         }
         onRequestReset={() => setPendingConfirm({ type: 'reset' })}
-        onExportImage={handleExportImage}
+        onExportJpg={() => void handleExportJpg()}
       />
 
       {/* 3-COLUMN DESKTOP WORKSPACE */}
@@ -1795,9 +2049,9 @@ export default function NarrativeStudioApp() {
                   },
                   { id: 'appearance', label: 'Tampilan & OS', icon: Palette },
                   {
-                    id: 'save',
-                    label: 'Simpan & Embed',
-                    icon: HardDriveDownload,
+                    id: 'embed',
+                    label: 'Embed HTML',
+                    icon: Code2,
                   },
                 ] as {
                   id: FakeProfileEditorTab;
@@ -1834,7 +2088,7 @@ export default function NarrativeStudioApp() {
 
           {/* Editor Panel Body */}
           <div className="p-4 sm:p-6">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={`${studioMode}-${studioMode === 'profile_view' ? profileViewTab : ''}`}
                 initial={{ opacity: 0, y: 4 }}
@@ -2183,7 +2437,7 @@ export default function NarrativeStudioApp() {
                           onClick={() => setStudioMode('profiles')}
                           className="font-semibold text-[#007AFF] hover:underline cursor-pointer"
                         >
-                          Edit di menu Profil →
+                          Edit di menu Profile →
                         </button>
                       </div>
                     </div>
@@ -2208,93 +2462,12 @@ export default function NarrativeStudioApp() {
                     />
                   )}
 
-                {studioMode === 'profile_view' && profileViewTab === 'save' && (
-                  <div className="space-y-5">
-                    <div
-                      className="grid grid-cols-2 bg-[#767680]/[0.12] p-[3px] rounded-[11px]"
-                      role="tablist"
-                      aria-label="Simpan dan Embed"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setSaveSubTab('drive')}
-                        className={`min-h-[36px] px-3 py-1.5 rounded-[8px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                          saveSubTab === 'drive'
-                            ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
-                            : 'text-[#636366] hover:text-[#1C1C1E]'
-                        }`}
-                      >
-                        <HardDrive
-                          className={`w-3.5 h-3.5 ${
-                            saveSubTab === 'drive' ? 'text-[#007AFF]' : ''
-                          }`}
-                        />
-                        <span>Simpan &amp; Drive</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSaveSubTab('embed')}
-                        className={`min-h-[36px] px-3 py-1.5 rounded-[8px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                          saveSubTab === 'embed'
-                            ? 'bg-white text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
-                            : 'text-[#636366] hover:text-[#1C1C1E]'
-                        }`}
-                      >
-                        <Code2
-                          className={`w-3.5 h-3.5 ${
-                            saveSubTab === 'embed' ? 'text-[#007AFF]' : ''
-                          }`}
-                        />
-                        <span>Embed HTML</span>
-                      </button>
-                    </div>
-
-                    {saveSubTab === 'drive' && (
-                      <SaveLoadDriveEditor
-                        workspace={workspace}
-                        storageBytes={storageBytes}
-                        googleUser={googleUser}
-                        hasDriveToken={hasDriveToken}
-                        isSigningIn={isSigningIn}
-                        driveBackups={driveBackups}
-                        driveAssetsCount={driveAssetsCount}
-                        isDriveLoading={isDriveLoading}
-                        driveStatusMessage={driveStatusMessage}
-                        onSignIn={handleGoogleSignIn}
-                        onSignOut={handleGoogleSignOut}
-                        onExportLocalJson={handleExportLocalJson}
-                        onImportLocalJson={(txt, fname, mode) =>
-                          void applyImportedJson(txt, fname, mode)
-                        }
-                        onRefreshDriveFiles={() => void refreshDriveFiles()}
-                        onSaveBackupToDrive={handleRequestSaveBackupToDrive}
-                        onUploadAllWebpAssetsToDrive={() =>
-                          void handleUploadAllWebpAssetsToDrive()
-                        }
-                        onOpenAssetGallery={() => openDriveAssetPicker()}
-                        onLoadBackupFromDrive={(file, mode) =>
-                          void handleLoadBackupFromDrive(file, mode)
-                        }
-                        onRequestDeleteDriveFile={(file) =>
-                          setPendingConfirm({
-                            type: 'delete_drive_backup',
-                            file,
-                          })
-                        }
-                        onRequestResetBrowser={() =>
-                          setPendingConfirm({ type: 'reset' })
-                        }
-                      />
-                    )}
-
-                    {saveSubTab === 'embed' && (
-                      <EmbedHtmlEditor
-                        studioMode="profile_view"
-                        profileState={activeProfile}
-                        onOpenPreview={(html) => setEmbedPreviewHtml(html)}
-                      />
-                    )}
-                  </div>
+                {studioMode === 'profile_view' && profileViewTab === 'embed' && (
+                  <EmbedHtmlEditor
+                    studioMode="profile_view"
+                    profileState={activeProfile}
+                    onOpenPreview={(html) => setEmbedPreviewHtml(html)}
+                  />
                 )}
 
                 {/* MODULE 3: FAKE CONTENT (Unified Feed / Reel / Tagged Editor) */}
@@ -2413,8 +2586,14 @@ export default function NarrativeStudioApp() {
                       profileState={activeProfile}
                       story={activeStory}
                       activeTab={storyEditorTab}
+                      selectedOverlayId={
+                        activeStory.textOverlays.some((o) => o.id === selectedOverlayId)
+                          ? selectedOverlayId
+                          : null
+                      }
                       isGoogleConnected={isGoogleConnected}
                       onChangeTab={setStoryEditorTab}
+                      onSelectOverlay={setSelectedOverlayId}
                       onUpdateStory={(patch) =>
                         handleUpdateStoryItem(activeStory.id, patch)
                       }
@@ -2526,6 +2705,12 @@ export default function NarrativeStudioApp() {
                 profileState={activeProfile}
                 story={activeStory}
                 captureAreaRef={storyCaptureAreaRef}
+                selectedOverlayId={
+                  activeStory.textOverlays.some((o) => o.id === selectedOverlayId)
+                    ? selectedOverlayId
+                    : null
+                }
+                onSelectOverlay={setSelectedOverlayId}
                 onUpdateStory={(patch) =>
                   handleUpdateStoryItem(activeStory.id, patch)
                 }
@@ -2542,6 +2727,13 @@ export default function NarrativeStudioApp() {
         </aside>
       </main>
 
+      {/* MINIMALIST AUTO-YEAR FOOTER */}
+      <footer className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 pt-2 pb-20 lg:pb-6 border-t border-black/[0.06] text-center">
+        <p className="text-[11.5px] font-medium text-[#8E8E93] tabular-nums">
+          &copy; <span suppressHydrationWarning>{new Date().getFullYear()}</span> Narrative Studio Fake IG
+        </p>
+      </footer>
+
       {/* MOBILE 4-TAB BOTTOM NAVIGATION BAR */}
       <MobileBottomBar
         mobileView={mobileView}
@@ -2550,13 +2742,13 @@ export default function NarrativeStudioApp() {
         onOpenExportSheet={() => setMobileExportOpen(true)}
       />
 
-      {/* MOBILE EXPORT SHEET */}
+      {/* MOBILE EXPORT SHEET (JPG only) */}
       <MobileExportSheet
         open={mobileExportOpen}
         profileTheme={activeProfile.profileTheme}
         isRendering={isRendering}
         onClose={() => setMobileExportOpen(false)}
-        onExportImage={handleExportImage}
+        onExportJpg={() => void handleExportJpg()}
         onChangeTheme={(theme) =>
           updateActiveProfile((p) => ({ ...p, profileTheme: theme }))
         }
@@ -2609,7 +2801,7 @@ export default function NarrativeStudioApp() {
         }
       />
 
-      {/* Rendered PNG / JPG Modal */}
+      {/* Rendered JPG Modal */}
       <RenderResultModal
         result={renderResult}
         onClose={() => setRenderResult(null)}
@@ -2621,10 +2813,66 @@ export default function NarrativeStudioApp() {
         onClose={() => setEmbedPreviewHtml(null)}
       />
 
+      {/* Project (Workspace) Manager Modal */}
+      <ProjectManagerModal
+        open={projectManagerOpen}
+        projects={rootState.projects}
+        activeProjectId={activeProject.id}
+        onClose={() => setProjectManagerOpen(false)}
+        onSelectProject={handleSelectProject}
+        onCreateProject={handleCreateProject}
+        onRenameProject={handleRenameProject}
+        onDuplicateProject={handleDuplicateProject}
+        onRequestDeleteProject={(projectId) =>
+          setPendingConfirm({ type: 'delete_project', projectId })
+        }
+      />
+
+      {/* Standalone Save & Backup Modal */}
+      <BackupManagerModal
+        open={backupModalOpen}
+        projects={rootState.projects}
+        activeProject={activeProject}
+        storageBytes={storageBytes}
+        googleUser={googleUser}
+        hasDriveToken={hasDriveToken}
+        isSigningIn={isSigningIn}
+        driveBackups={driveBackups}
+        driveAssetsCount={driveAssetsCount}
+        isDriveLoading={isDriveLoading}
+        isReorganizingDrive={isReorganizingDrive}
+        driveReorganizeResult={driveReorganizeResult}
+        driveStatusMessage={driveStatusMessage}
+        onClose={() => setBackupModalOpen(false)}
+        onSignIn={handleGoogleSignIn}
+        onSignOut={handleGoogleSignOut}
+        onExportLocalJson={handleExportLocalJson}
+        onImportLocalJson={(txt, fname, mode) =>
+          void applyImportedJson(txt, fname, mode)
+        }
+        onRefreshDriveFiles={() => void refreshDriveFiles()}
+        onSaveBackupToDrive={handleRequestSaveBackupToDrive}
+        onUploadAllWebpAssetsToDrive={() =>
+          void handleUploadAllWebpAssetsToDrive()
+        }
+        onReorganizeDriveFolders={() => void handleReorganizeDriveFolders()}
+        onOpenAssetGallery={() => openDriveAssetPicker()}
+        onLoadBackupFromDrive={(file, mode) =>
+          void handleLoadBackupFromDrive(file, mode)
+        }
+        onRequestDeleteDriveFile={(file) =>
+          setPendingConfirm({
+            type: 'delete_drive_backup',
+            file,
+          })
+        }
+        onRequestResetBrowser={() => setPendingConfirm({ type: 'reset' })}
+      />
+
       {/* Shared Profile Bank Modal */}
       <ProfileBankModal
         open={profileBankOpen}
-        profiles={workspace.profiles}
+        profiles={activeProject.profiles}
         activeProfileId={activeProfile.id}
         isGoogleConnected={isGoogleConnected}
         isDriveLoading={isDriveLoading}
@@ -2638,7 +2886,7 @@ export default function NarrativeStudioApp() {
           setPendingConfirm({ type: 'delete_profile', profileId })
         }
         onQuickExportJson={() =>
-          handleExportLocalJson('all', 'narrative_fake_ig_backup')
+          handleExportLocalJson('active_project', 'narrative_fake_ig_backup')
         }
         onImportJsonFile={(txt, fname) =>
           void applyImportedJson(txt, fname, 'merge')

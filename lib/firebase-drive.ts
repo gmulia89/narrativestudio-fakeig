@@ -13,6 +13,7 @@ import type {
   DriveAssetItem,
   DriveBackupFile,
   DriveFolderName,
+  DriveReorganizeResult,
   DriveUploadResult,
 } from '@/types/profile';
 import { blobToDataUrl } from './webp';
@@ -25,10 +26,10 @@ export const DRIVE_ASSET_CATEGORIES: DriveAssetCategory[] = [
   'Feeds',
   'Reels',
   'Tagged',
-  'Posts',
   'Stories',
 ];
 const LEGACY_ASSETS_FOLDER_NAME = 'WebP Assets';
+const LEGACY_POSTS_FOLDER_NAME = 'Posts';
 
 export function mapCropTargetToDriveCategory(
   targetType: CropTargetType
@@ -40,13 +41,12 @@ export function mapCropTargetToDriveCategory(
     case 'highlight':
       return 'Highlights';
     case 'feed':
+    case 'post':
       return 'Feeds';
     case 'reel':
       return 'Reels';
     case 'tagged':
       return 'Tagged';
-    case 'post':
-      return 'Posts';
     case 'story':
       return 'Stories';
   }
@@ -413,10 +413,12 @@ export async function listDriveWebpAssets(
     })
   );
 
-  // Also check legacy 'WebP Assets' folder if user already had files from previous session
-  const legacyId = await findFolderByName(token, LEGACY_ASSETS_FOLDER_NAME, rootId);
-  if (legacyId) {
-    folderMap.set(legacyId, 'Lainnya');
+  // Also check legacy 'WebP Assets' and 'Posts' folders if user already had files from older version
+  for (const legacyName of [LEGACY_ASSETS_FOLDER_NAME, LEGACY_POSTS_FOLDER_NAME]) {
+    const legacyId = await findFolderByName(token, legacyName, rootId);
+    if (legacyId) {
+      folderMap.set(legacyId, 'Lainnya');
+    }
   }
 
   let targetParentIds: string[] = [];
@@ -485,4 +487,207 @@ export async function deleteDriveFile(token: string, fileId: string): Promise<vo
     { method: 'DELETE' }
   );
   assetDataUrlCache.delete(fileId);
+}
+
+interface DriveRawEntry {
+  id: string;
+  name: string;
+  mimeType: string;
+  parents?: string[];
+  createdTime?: string;
+}
+
+async function listAllFoldersByName(
+  token: string,
+  name: string,
+  parentId?: string
+): Promise<DriveRawEntry[]> {
+  const escaped = name.replace(/'/g, "\\'");
+  const parentFilter = parentId ? ` and '${parentId}' in parents` : '';
+  const query = `name = '${escaped}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false${parentFilter}`;
+  const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+    query
+  )}&orderBy=createdTime asc&fields=files(id,name,mimeType,parents,createdTime)&pageSize=50&spaces=drive`;
+  const data = await driveJsonFetch<{ files?: DriveRawEntry[] }>(url, token);
+  return data.files || [];
+}
+
+async function listDirectChildren(
+  token: string,
+  folderId: string
+): Promise<DriveRawEntry[]> {
+  const query = `'${folderId}' in parents and trashed = false`;
+  const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+    query
+  )}&fields=files(id,name,mimeType,parents)&pageSize=100&spaces=drive`;
+  const data = await driveJsonFetch<{ files?: DriveRawEntry[] }>(url, token);
+  return data.files || [];
+}
+
+async function moveDriveEntry(
+  token: string,
+  fileId: string,
+  fromParentId: string,
+  toParentId: string
+): Promise<void> {
+  if (fromParentId === toParentId) return;
+  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+    fileId
+  )}?addParents=${encodeURIComponent(toParentId)}&removeParents=${encodeURIComponent(
+    fromParentId
+  )}&fields=id,parents`;
+  await driveJsonFetch(url, token, { method: 'PATCH' });
+}
+
+function guessAssetCategoryFromName(fileName: string): DriveAssetCategory {
+  const n = fileName.toLowerCase();
+  if (n.includes('avatar') || n.includes('viewer_avatar') || n.includes('profile_pic')) {
+    return 'Photo Profile';
+  }
+  if (n.includes('_hl_') || n.includes('highlight')) {
+    return 'Highlights';
+  }
+  if (n.includes('_reel')) {
+    return 'Reels';
+  }
+  if (n.includes('_tagged') || n.includes('_tag_')) {
+    return 'Tagged';
+  }
+  if (n.includes('_story') || n.includes('stories')) {
+    return 'Stories';
+  }
+  return 'Feeds';
+}
+
+export async function reorganizeDriveFolders(
+  token: string
+): Promise<DriveReorganizeResult> {
+  clearMemoryCaches();
+
+  let movedFiles = 0;
+  let mergedFolders = 0;
+  let removedFolders = 0;
+  const details: string[] = [];
+
+  // 1. Find all root folders matching APP_FOLDER_NAME & merge duplicates into oldest primary
+  const roots = await listAllFoldersByName(token, APP_FOLDER_NAME);
+  let primaryRootId: string;
+  if (roots.length === 0) {
+    primaryRootId = await createFolder(token, APP_FOLDER_NAME);
+    details.push(`Folder utama "${APP_FOLDER_NAME}" dibuat.`);
+  } else {
+    primaryRootId = roots[0].id;
+    folderIdCache.set('__ROOT__', primaryRootId);
+    for (let i = 1; i < roots.length; i++) {
+      const dupRoot = roots[i];
+      const dupChildren = await listDirectChildren(token, dupRoot.id);
+      for (const child of dupChildren) {
+        await moveDriveEntry(token, child.id, dupRoot.id, primaryRootId);
+        movedFiles++;
+      }
+      await deleteDriveFile(token, dupRoot.id);
+      mergedFolders++;
+      removedFolders++;
+      details.push('Folder utama duplikat berhasil digabungkan.');
+    }
+  }
+  folderIdCache.set('__ROOT__', primaryRootId);
+
+  // 2. Ensure all canonical subfolders exist & merge duplicates of canonical subfolders
+  const canonicalFolders: DriveFolderName[] = ['Backups', ...DRIVE_ASSET_CATEGORIES];
+  const canonicalIds = new Map<DriveFolderName, string>();
+
+  for (const name of canonicalFolders) {
+    const matches = await listAllFoldersByName(token, name, primaryRootId);
+    let primaryId: string;
+    if (matches.length === 0) {
+      primaryId = await createFolder(token, name, primaryRootId);
+    } else {
+      primaryId = matches[0].id;
+      for (let i = 1; i < matches.length; i++) {
+        const dup = matches[i];
+        const children = await listDirectChildren(token, dup.id);
+        for (const child of children) {
+          await moveDriveEntry(token, child.id, dup.id, primaryId);
+          movedFiles++;
+        }
+        await deleteDriveFile(token, dup.id);
+        mergedFolders++;
+        removedFolders++;
+        details.push(`Subfolder "${name}" duplikat digabungkan.`);
+      }
+    }
+    canonicalIds.set(name, primaryId);
+    folderIdCache.set(`sub:${name}`, primaryId);
+  }
+
+  // 3. Move loose JSON & image files sitting directly inside root folder
+  const rootChildren = await listDirectChildren(token, primaryRootId);
+  const backupsId = canonicalIds.get('Backups')!;
+  const canonicalIdSet = new Set(canonicalIds.values());
+
+  for (const entry of rootChildren) {
+    if (entry.mimeType === 'application/vnd.google-apps.folder') {
+      if (canonicalIdSet.has(entry.id)) continue;
+
+      // Migrate legacy folders ('WebP Assets', 'Posts', etc.)
+      const lowerName = entry.name.toLowerCase();
+      if (
+        lowerName === LEGACY_ASSETS_FOLDER_NAME.toLowerCase() ||
+        lowerName === LEGACY_POSTS_FOLDER_NAME.toLowerCase()
+      ) {
+        const legacyChildren = await listDirectChildren(token, entry.id);
+        let movedFromLegacy = 0;
+        for (const item of legacyChildren) {
+          if (item.mimeType === 'application/vnd.google-apps.folder') continue;
+          const isJson = item.name.toLowerCase().endsWith('.json');
+          const targetId = isJson
+            ? backupsId
+            : canonicalIds.get(
+                lowerName === LEGACY_POSTS_FOLDER_NAME.toLowerCase()
+                  ? 'Feeds'
+                  : guessAssetCategoryFromName(item.name)
+              )!;
+          await moveDriveEntry(token, item.id, entry.id, targetId);
+          movedFiles++;
+          movedFromLegacy++;
+        }
+        const remaining = await listDirectChildren(token, entry.id);
+        if (remaining.length === 0) {
+          await deleteDriveFile(token, entry.id);
+          removedFolders++;
+          details.push(
+            `Folder lama "${entry.name}" dirapikan (${movedFromLegacy} file dipindahkan) dan dihapus.`
+          );
+        } else if (movedFromLegacy > 0) {
+          details.push(
+            `${movedFromLegacy} file dipindahkan dari folder lama "${entry.name}".`
+          );
+        }
+      }
+      continue;
+    }
+
+    // Loose file inside root
+    const isJson =
+      entry.name.toLowerCase().endsWith('.json') ||
+      entry.mimeType === 'application/json';
+    if (isJson) {
+      await moveDriveEntry(token, entry.id, primaryRootId, backupsId);
+      movedFiles++;
+      details.push(`Backup "${entry.name}" dipindahkan ke Backups/.`);
+    } else if (entry.mimeType.startsWith('image/')) {
+      const cat = guessAssetCategoryFromName(entry.name);
+      await moveDriveEntry(token, entry.id, primaryRootId, canonicalIds.get(cat)!);
+      movedFiles++;
+      details.push(`Gambar "${entry.name}" dipindahkan ke ${cat}/.`);
+    }
+  }
+
+  return {
+    movedFiles,
+    mergedFolders,
+    removedFolders,
+    details,
+  };
 }

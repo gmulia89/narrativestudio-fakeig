@@ -1,7 +1,7 @@
-import { toJpeg, toPng } from 'html-to-image';
+import { toJpeg } from 'html-to-image';
 import type { ProfileTheme } from '@/types/profile';
 
-export type ExportImageFormat = 'png' | 'jpg';
+export type ExportImageFormat = 'jpg';
 
 export interface RenderedImageResult {
   dataUrl: string;
@@ -15,7 +15,6 @@ export async function renderPhoneViewportImage(options: {
   scrollContent?: HTMLElement | null;
   theme: ProfileTheme;
   username: string;
-  format: ExportImageFormat;
   filePrefix?: 'ig_profile' | 'ig_post' | 'ig_story';
   fixedHeight?: number | 'auto';
 }): Promise<RenderedImageResult> {
@@ -25,7 +24,6 @@ export async function renderPhoneViewportImage(options: {
     scrollContent,
     theme,
     username,
-    format,
     filePrefix = 'ig_profile',
     fixedHeight = 790,
   } = options;
@@ -71,22 +69,15 @@ export async function renderPhoneViewportImage(options: {
       pixelRatio: 2,
       backgroundColor: bgHex,
       cacheBust: false,
+      quality: 0.93,
       filter: (node: HTMLElement) =>
         !(node instanceof HTMLElement && node.dataset?.exportIgnore === 'true'),
     };
 
-    const runCapture = async (skipFonts: boolean) => {
-      const opts = { ...baseOpts, skipFonts };
-      if (format === 'jpg') {
-        return toJpeg(captureArea, { ...opts, quality: 0.93 });
-      }
-      return toPng(captureArea, opts);
-    };
-
     try {
-      dataUrl = await runCapture(false);
+      dataUrl = await toJpeg(captureArea, { ...baseOpts, skipFonts: false });
     } catch {
-      dataUrl = await runCapture(true);
+      dataUrl = await toJpeg(captureArea, { ...baseOpts, skipFonts: true });
     }
   } finally {
     if (scrollContainer && scrollContent) {
@@ -106,12 +97,11 @@ export async function renderPhoneViewportImage(options: {
   const cleanHandle = (username || 'narrative')
     .replace(/[^a-z0-9]/gi, '_')
     .toLowerCase();
-  const ext = format === 'jpg' ? 'jpg' : 'png';
-  const fileName = `${filePrefix}_${cleanHandle}_${Date.now()}.${ext}`;
+  const fileName = `${filePrefix}_${cleanHandle}_${Date.now()}.jpg`;
 
   return {
     dataUrl,
-    format,
+    format: 'jpg',
     fileName,
   };
 }
