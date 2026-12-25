@@ -175,15 +175,16 @@ export function buildStandaloneHtmlString(
     'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)';
   const closeFriendsGreenCss = 'linear-gradient(135deg, #1CD14F 0%, #28C946 100%)';
 
-  let avatarRingStyle = `background: ${isDark ? '#262626' : '#dbdbdb'}; padding: 1px;`;
-  let avatarInnerPadding = '0px';
-  if (appState.profile.storyRing === 'story') {
-    avatarRingStyle = `background: ${storyGradientCss}; padding: 2.5px;`;
-    avatarInnerPadding = '2.5px';
-  } else if (appState.profile.storyRing === 'close_friends') {
-    avatarRingStyle = `background: ${closeFriendsGreenCss}; padding: 2.5px;`;
-    avatarInnerPadding = '2.5px';
-  }
+  const avatarRingBg =
+    appState.profile.storyRing === 'story'
+      ? storyGradientCss
+      : appState.profile.storyRing === 'close_friends'
+      ? closeFriendsGreenCss
+      : isDark
+      ? '#262626'
+      : '#dbdbdb';
+  const avatarRingPx = appState.profile.storyRing === 'none' ? 1 : 3;
+  const avatarGapPx = appState.profile.storyRing === 'none' ? 0 : 2;
 
   const statusBarHtml =
     frameStyle === 'phone'
@@ -233,16 +234,22 @@ export function buildStandaloneHtmlString(
 
     const circlesHtml = hlItems
       .map((item) => {
-        let rStyle = `background:${ringBorderHex};padding:1.5px;`;
-        if (item.ring === 'close_friends') rStyle = `background:${closeFriendsGreenCss};padding:2px;`;
-        else if (item.ring === 'story') rStyle = `background:${storyGradientCss};padding:2px;`;
+        const hlRingBg =
+          item.ring === 'close_friends'
+            ? closeFriendsGreenCss
+            : item.ring === 'story'
+            ? storyGradientCss
+            : ringBorderHex;
+        const hlRingPx = item.ring === 'normal' ? 1 : 2;
         return `
           <div style="display:flex;flex-direction:column;align-items:center;gap:4px;width:68px;">
-            <div style="${rStyle}width:64px;height:64px;border-radius:999px;display:flex;align-items:center;justify-content:center;">
-              <div style="background:${bgHex};padding:2px;width:100%;height:100%;border-radius:999px;display:flex;">
-                <img src="${item.img}" alt="${escapeHtmlText(
+            <div style="position:relative;background:${hlRingBg};width:64px;height:64px;border-radius:999px;flex-shrink:0;">
+              <div style="position:absolute;inset:${hlRingPx}px;background:${bgHex};border-radius:999px;overflow:hidden;">
+                <div style="position:absolute;inset:2px;border-radius:999px;overflow:hidden;">
+                  <img src="${item.img}" alt="${escapeHtmlText(
           item.title
-        )}" style="width:100%;height:100%;border-radius:999px;object-fit:cover;display:block;">
+        )}" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block;">
+                </div>
               </div>
             </div>
             <span style="font-size:11px;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;">${escapeHtmlText(
@@ -462,9 +469,13 @@ export function buildStandaloneHtmlString(
 
     <div class="ig-scroll-body">
       <div style="padding:8px 16px 10px;display:flex;align-items:center;gap:22px;">
-        <div style="${avatarRingStyle}width:84px;height:84px;border-radius:999px;flex-shrink:0;display:flex;align-items:center;justify-content:center;">
-          <div style="background:${bgHex};padding:${avatarInnerPadding};width:100%;height:100%;border-radius:999px;display:flex;">
-            <img src="${validAvatar}" alt="Avatar" style="width:100%;height:100%;border-radius:999px;object-fit:cover;display:block;">
+        <div style="position:relative;background:${avatarRingBg};width:84px;height:84px;border-radius:999px;flex-shrink:0;">
+          <div style="position:absolute;inset:${avatarRingPx}px;background:${
+            avatarGapPx > 0 ? bgHex : 'transparent'
+          };border-radius:999px;overflow:hidden;">
+            <div style="position:absolute;inset:${avatarGapPx}px;border-radius:999px;overflow:hidden;">
+              <img src="${validAvatar}" alt="Avatar" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block;">
+            </div>
           </div>
         </div>
         <div style="flex:1;min-width:0;">
@@ -617,15 +628,16 @@ export function buildStandalonePostHtmlString(
     'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)';
   const closeFriendsGreenCss = 'linear-gradient(135deg, #1CD14F 0%, #28C946 100%)';
 
-  let avatarRingStyle = `background: ${isDark ? '#262626' : '#dbdbdb'}; padding: 1px;`;
-  let avatarInnerPadding = '0px';
-  if (appState.profile.storyRing === 'story') {
-    avatarRingStyle = `background: ${storyGradientCss}; padding: 2px;`;
-    avatarInnerPadding = '1.5px';
-  } else if (appState.profile.storyRing === 'close_friends') {
-    avatarRingStyle = `background: ${closeFriendsGreenCss}; padding: 2px;`;
-    avatarInnerPadding = '1.5px';
-  }
+  const avatarRingBg =
+    appState.profile.storyRing === 'story'
+      ? storyGradientCss
+      : appState.profile.storyRing === 'close_friends'
+      ? closeFriendsGreenCss
+      : isDark
+      ? '#262626'
+      : '#dbdbdb';
+  const avatarRingPx = appState.profile.storyRing === 'none' ? 1 : 2;
+  const avatarGapPx = appState.profile.storyRing === 'none' ? 0 : 2;
 
   const statusBarHtml =
     options.frameStyle === 'phone'
@@ -708,9 +720,13 @@ export function buildStandalonePostHtmlString(
     ${statusBarHtml}
     <div style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid ${borderHex};">
       <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
-        <div style="${avatarRingStyle}border-radius:999px;flex-shrink:0;">
-          <div style="background:${bgHex};padding:${avatarInnerPadding};border-radius:999px;">
-            <img src="${validAvatar}" alt="Avatar" style="width:32px;height:32px;border-radius:999px;object-fit:cover;display:block;">
+        <div style="position:relative;background:${avatarRingBg};width:36px;height:36px;border-radius:999px;flex-shrink:0;">
+          <div style="position:absolute;inset:${avatarRingPx}px;background:${
+            avatarGapPx > 0 ? bgHex : 'transparent'
+          };border-radius:999px;overflow:hidden;">
+            <div style="position:absolute;inset:${avatarGapPx}px;border-radius:999px;overflow:hidden;">
+              <img src="${validAvatar}" alt="Avatar" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block;">
+            </div>
           </div>
         </div>
         <div style="min-width:0;flex:1;">

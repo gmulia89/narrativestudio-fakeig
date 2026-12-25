@@ -77,18 +77,16 @@ export default function PostPreview({
   const closeFriendsGreenCss =
     'linear-gradient(135deg, #1CD14F 0%, #28C946 100%)';
 
-  let avatarRingStyle: React.CSSProperties = {
-    background: isDark ? '#262626' : '#dbdbdb',
-    padding: '1px',
-  };
-  let avatarInnerPadding = '0px';
-  if (profile.storyRing === 'story') {
-    avatarRingStyle = { background: storyGradientCss, padding: '2px' };
-    avatarInnerPadding = '1.5px';
-  } else if (profile.storyRing === 'close_friends') {
-    avatarRingStyle = { background: closeFriendsGreenCss, padding: '2px' };
-    avatarInnerPadding = '1.5px';
-  }
+  const avatarRingBg =
+    profile.storyRing === 'story'
+      ? storyGradientCss
+      : profile.storyRing === 'close_friends'
+      ? closeFriendsGreenCss
+      : isDark
+      ? '#262626'
+      : '#dbdbdb';
+  const avatarRingPx = profile.storyRing === 'none' ? 1 : 2;
+  const avatarGapPx = profile.storyRing === 'none' ? 0 : 2;
 
   const osStyle = phone.osStyle === 'android' ? 'android' : 'ios';
   const phoneFontClass = getPhoneFontClassName(profileState.fontClass);
@@ -169,20 +167,28 @@ export default function PostPreview({
 
             <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
               <div
-                style={avatarRingStyle}
-                className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center"
+                style={{ background: avatarRingBg }}
+                className="relative w-9 h-9 rounded-full shrink-0 aspect-square"
               >
                 <div
-                  style={{ backgroundColor: bgHex, padding: avatarInnerPadding }}
-                  className="w-full h-full rounded-full flex items-center justify-center"
+                  style={{
+                    backgroundColor: avatarGapPx > 0 ? bgHex : 'transparent',
+                    inset: `${avatarRingPx}px`,
+                  }}
+                  className="absolute rounded-full overflow-hidden"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={validAvatar}
-                    alt="Profile"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full rounded-full object-cover block"
-                  />
+                  <div
+                    style={{ inset: `${avatarGapPx}px` }}
+                    className="absolute rounded-full overflow-hidden"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={validAvatar}
+                      alt="Profile"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover object-center block"
+                    />
+                  </div>
                 </div>
               </div>
 

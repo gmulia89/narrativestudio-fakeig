@@ -315,20 +315,34 @@ export default function StoryPreview({
               <div className="flex items-center justify-between gap-2 text-white">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   <div
-                    className={`w-8 h-8 rounded-full overflow-hidden shrink-0 ${
-                      story.isCloseFriends
-                        ? 'ring-2 ring-[#34C759] ring-offset-1 ring-offset-black/40'
-                        : 'border border-white/60'
-                    }`}
+                    style={{
+                      background: story.isCloseFriends
+                        ? 'linear-gradient(135deg, #1CD14F 0%, #28C946 100%)'
+                        : 'rgba(255,255,255,0.65)',
+                    }}
+                    className="relative w-8 h-8 rounded-full shrink-0 aspect-square"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={validAvatar}
-                      alt={profile.username}
-                      referrerPolicy="no-referrer"
-                      draggable={false}
-                      className="w-full h-full object-cover"
-                    />
+                    <div
+                      style={{
+                        backgroundColor: story.isCloseFriends ? 'rgba(0,0,0,0.45)' : 'transparent',
+                        inset: story.isCloseFriends ? '2px' : '1px',
+                      }}
+                      className="absolute rounded-full overflow-hidden"
+                    >
+                      <div
+                        style={{ inset: story.isCloseFriends ? '1px' : '0px' }}
+                        className="absolute rounded-full overflow-hidden"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={validAvatar}
+                          alt={profile.username}
+                          referrerPolicy="no-referrer"
+                          draggable={false}
+                          className="w-full h-full object-cover object-center block"
+                        />
+                      </div>
+                    </div>
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1 min-w-0">

@@ -109,18 +109,16 @@ export default function PhonePreview({
     : createSolidPlaceholderDataUrl(240, 240, '#CBD5E1');
 
   const ringMode = profileState.profile.storyRing;
-  let avatarRingStyle: React.CSSProperties = {
-    background: isDark ? '#262626' : '#dbdbdb',
-    padding: '1px',
-  };
-  let avatarInnerPadding = '0px';
-  if (ringMode === 'story') {
-    avatarRingStyle = { background: storyGradientCss, padding: '2.5px' };
-    avatarInnerPadding = '2.5px';
-  } else if (ringMode === 'close_friends') {
-    avatarRingStyle = { background: closeFriendsGreenCss, padding: '2.5px' };
-    avatarInnerPadding = '2.5px';
-  }
+  const avatarRingBg =
+    ringMode === 'story'
+      ? storyGradientCss
+      : ringMode === 'close_friends'
+      ? closeFriendsGreenCss
+      : isDark
+      ? '#262626'
+      : '#dbdbdb';
+  const avatarRingPx = ringMode === 'none' ? 1 : 3;
+  const avatarGapPx = ringMode === 'none' ? 0 : 2;
 
   const osStyle = profileState.phone.osStyle === 'android' ? 'android' : 'ios';
   const notifCnt = (profileState.phone.notifCount || '').trim();
@@ -311,20 +309,28 @@ export default function PhonePreview({
                 {/* Avatar + Stats */}
                 <div className="px-3.5 sm:px-4 pt-2 pb-2.5 flex items-center gap-4 sm:gap-6">
                   <div
-                    style={avatarRingStyle}
-                    className="w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full shrink-0 flex items-center justify-center"
+                    style={{ background: avatarRingBg }}
+                    className="relative w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full shrink-0 aspect-square"
                   >
                     <div
-                      style={{ backgroundColor: bgHex, padding: avatarInnerPadding }}
-                      className="w-full h-full rounded-full flex items-center justify-center"
+                      style={{
+                        backgroundColor: avatarGapPx > 0 ? bgHex : 'transparent',
+                        inset: `${avatarRingPx}px`,
+                      }}
+                      className="absolute rounded-full overflow-hidden"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={validAvatar}
-                        alt="Profile Avatar"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full rounded-full object-cover block"
-                      />
+                      <div
+                        style={{ inset: `${avatarGapPx}px` }}
+                        className="absolute rounded-full overflow-hidden"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={validAvatar}
+                          alt="Profile Avatar"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-center block"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -528,35 +534,42 @@ export default function PhonePreview({
                     }
                   >
                     {hlItems.map((item) => {
-                      let outerStyle: React.CSSProperties = {
-                        background: ringBorderHex,
-                        padding: '1.5px',
-                      };
-                      if (item.ring === 'close_friends') {
-                        outerStyle = { background: closeFriendsGreenCss, padding: '2px' };
-                      } else if (item.ring === 'story') {
-                        outerStyle = { background: storyGradientCss, padding: '2px' };
-                      }
+                      const hlRingBg =
+                        item.ring === 'close_friends'
+                          ? closeFriendsGreenCss
+                          : item.ring === 'story'
+                          ? storyGradientCss
+                          : ringBorderHex;
+                      const hlRingPx = item.ring === 'normal' ? 1 : 2;
+                      const hlGapPx = 2;
                       return (
                         <div
                           key={item.id}
                           className="flex flex-col items-center gap-1 w-full max-w-[68px] min-w-0"
                         >
                           <div
-                            style={outerStyle}
-                            className="w-14 h-14 sm:w-[64px] sm:h-[64px] rounded-full flex items-center justify-center shrink-0"
+                            style={{ background: hlRingBg }}
+                            className="relative w-14 h-14 sm:w-[64px] sm:h-[64px] rounded-full shrink-0 aspect-square"
                           >
                             <div
-                              style={{ backgroundColor: bgHex, padding: '2px' }}
-                              className="w-full h-full rounded-full flex items-center justify-center"
+                              style={{
+                                backgroundColor: bgHex,
+                                inset: `${hlRingPx}px`,
+                              }}
+                              className="absolute rounded-full overflow-hidden"
                             >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={item.img}
-                                alt={item.title || 'Highlight'}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full rounded-full object-cover block"
-                              />
+                              <div
+                                style={{ inset: `${hlGapPx}px` }}
+                                className="absolute rounded-full overflow-hidden"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={item.img}
+                                  alt={item.title || 'Highlight'}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover object-center block"
+                                />
+                              </div>
                             </div>
                           </div>
                           <span className="text-[11px] truncate w-full text-center leading-tight">

@@ -82,19 +82,14 @@ export default function HighlightsEditor({
       {show && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {items.slice(0, visibleCount).map((item, idx) => {
-            const ringStyle: React.CSSProperties =
+            const ringBg =
               item.ring === 'close_friends'
-                ? {
-                    background: 'linear-gradient(135deg, #1CD14F 0%, #28C946 100%)',
-                    padding: '2.5px',
-                  }
+                ? 'linear-gradient(135deg, #1CD14F 0%, #28C946 100%)'
                 : item.ring === 'story'
-                ? {
-                    background:
-                      'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)',
-                    padding: '2.5px',
-                  }
-                : { background: '#cbd5e1', padding: '2px' };
+                ? 'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)'
+                : '#cbd5e1';
+            const ringPx = item.ring === 'normal' ? 1 : 2;
+            const gapPx = 2;
 
             return (
               <div
@@ -102,16 +97,26 @@ export default function HighlightsEditor({
                 className="flex items-start gap-3 p-3.5 rounded-2xl border border-black/[0.06] bg-[#F2F2F7]/45"
               >
                 <div
-                  style={ringStyle}
-                  className="w-14 h-14 rounded-full shrink-0 flex items-center justify-center"
+                  style={{ background: ringBg }}
+                  className="relative w-14 h-14 rounded-full shrink-0 aspect-square"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.img}
-                    alt={item.title || `Highlight ${idx + 1}`}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full rounded-full object-cover border-2 border-white bg-white"
-                  />
+                  <div
+                    style={{ backgroundColor: '#FFFFFF', inset: `${ringPx}px` }}
+                    className="absolute rounded-full overflow-hidden"
+                  >
+                    <div
+                      style={{ inset: `${gapPx}px` }}
+                      className="absolute rounded-full overflow-hidden bg-white"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.img}
+                        alt={item.title || `Highlight ${idx + 1}`}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-center block"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-2">

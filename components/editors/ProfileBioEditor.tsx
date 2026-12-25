@@ -72,19 +72,14 @@ export default function ProfileBioEditor({
     ? allProfiles.find((item) => item.id === profile.viewerProfileId)
     : undefined;
 
-  const ringStyle: React.CSSProperties =
+  const ringBg =
     profile.storyRing === 'story'
-      ? {
-          background:
-            'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)',
-          padding: '3px',
-        }
+      ? 'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)'
       : profile.storyRing === 'close_friends'
-      ? {
-          background: 'linear-gradient(135deg, #1CD14F 0%, #28C946 100%)',
-          padding: '3px',
-        }
-      : { background: '#cbd5e1', padding: '2px' };
+      ? 'linear-gradient(135deg, #1CD14F 0%, #28C946 100%)'
+      : '#cbd5e1';
+  const ringPx = profile.storyRing === 'none' ? 2 : 3;
+  const gapPx = profile.storyRing === 'none' ? 0 : 2;
 
   return (
     <div className="space-y-6">
@@ -92,16 +87,29 @@ export default function ProfileBioEditor({
       <div className="flex flex-col sm:flex-row gap-5 items-start pb-6 border-b border-black/[0.06]">
         <div className="flex sm:flex-col items-center gap-3 sm:gap-2 w-full sm:w-36 shrink-0">
           <div
-            style={ringStyle}
-            className="w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center shrink-0"
+            style={{ background: ringBg }}
+            className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full shrink-0 aspect-square"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={validAvatar}
-              alt="Foto Profil"
-              referrerPolicy="no-referrer"
-              className="w-full h-full rounded-full object-cover bg-[#F2F2F7] border-2 border-white"
-            />
+            <div
+              style={{
+                backgroundColor: gapPx > 0 ? '#FFFFFF' : 'transparent',
+                inset: `${ringPx}px`,
+              }}
+              className="absolute rounded-full overflow-hidden"
+            >
+              <div
+                style={{ inset: `${gapPx}px` }}
+                className="absolute rounded-full overflow-hidden bg-[#F2F2F7]"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={validAvatar}
+                  alt="Foto Profil"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-center block"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="flex-1 sm:w-full space-y-1.5">
