@@ -2,10 +2,17 @@
 
 import React, { useMemo, useState } from 'react';
 import { Copy, Download, Eye, Check } from 'lucide-react';
-import type { IGProfileState, PreviewTab, StudioMode } from '@/types/profile';
+import type {
+  ContentItem,
+  IGProfileState,
+  PreviewTab,
+  StoryItem,
+  StudioMode,
+} from '@/types/profile';
 import {
   buildStandaloneHtmlString,
   buildStandalonePostHtmlString,
+  buildStandaloneStoryHtmlString,
   type EmbedBuildOptions,
 } from '@/lib/embed-builder';
 import InfoTooltip from '@/components/InfoTooltip';
@@ -13,12 +20,16 @@ import InfoTooltip from '@/components/InfoTooltip';
 interface EmbedHtmlEditorProps {
   studioMode: StudioMode;
   profileState: IGProfileState;
+  activeContent?: ContentItem;
+  activeStory?: StoryItem;
   onOpenPreview: (htmlCode: string) => void;
 }
 
 export default function EmbedHtmlEditor({
   studioMode,
   profileState,
+  activeContent,
+  activeStory,
   onOpenPreview,
 }: EmbedHtmlEditorProps) {
   const [options, setOptions] = useState<EmbedBuildOptions>({
@@ -28,13 +39,19 @@ export default function EmbedHtmlEditor({
   });
   const [copied, setCopied] = useState(false);
 
-  const embedCode = useMemo(
-    () =>
-      studioMode === 'post'
-        ? buildStandalonePostHtmlString(profileState, { frameStyle: options.frameStyle })
-        : buildStandaloneHtmlString(profileState, options),
-    [studioMode, profileState, options]
-  );
+  const embedCode = useMemo(() => {
+    if (studioMode === 'content' && activeContent) {
+      return buildStandalonePostHtmlString(profileState, activeContent, {
+        frameStyle: options.frameStyle,
+      });
+    }
+    if (studioMode === 'story' && activeStory) {
+      return buildStandaloneStoryHtmlString(profileState, activeStory, {
+        frameStyle: options.frameStyle,
+      });
+    }
+    return buildStandaloneHtmlString(profileState, options);
+  }, [studioMode, profileState, activeContent, activeStory, options]);
 
   const codeSizeKb = useMemo(
     () => Math.round(new Blob([embedCode]).size / 1024),
@@ -55,7 +72,12 @@ export default function EmbedHtmlEditor({
     const cleanHandle = (profileState.profile.username || 'narrative')
       .replace(/[^a-z0-9]/gi, '_')
       .toLowerCase();
-    const prefix = studioMode === 'post' ? 'ig_post_embed' : 'ig_embed';
+    const prefix =
+      studioMode === 'content'
+        ? 'ig_content_embed'
+        : studioMode === 'story'
+        ? 'ig_story_embed'
+        : 'ig_profile_embed';
     const fileName = `${prefix}_${cleanHandle}.html`;
     const blob = new Blob([embedCode], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -68,9 +90,10 @@ export default function EmbedHtmlEditor({
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
+  const isProfileEmbed = studioMode === 'profile_view' || studioMode === 'profiles';
+
   return (
     <div className="space-y-5">
-      {/* Options Header */}
       <div className="space-y-3.5 pb-4 border-b border-black/[0.06]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -86,7 +109,7 @@ export default function EmbedHtmlEditor({
 
         <div
           className={`grid grid-cols-1 gap-3 ${
-            studioMode === 'post' ? 'sm:grid-cols-1' : 'sm:grid-cols-3'
+            isProfileEmbed ? 'sm:grid-cols-3' : 'sm:grid-cols-1'
           }`}
         >
           <div>
@@ -108,7 +131,7 @@ export default function EmbedHtmlEditor({
             </select>
           </div>
 
-          {studioMode === 'profile' && (
+          {isProfileEmbed && (
             <>
               <div>
                 <label className="block text-xs font-semibold text-[#3C3C43] mb-1.5">
@@ -154,7 +177,6 @@ export default function EmbedHtmlEditor({
         </div>
       </div>
 
-      {/* Actions & Code Output */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">

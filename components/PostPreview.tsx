@@ -2,7 +2,7 @@
 
 import React, { useRef } from 'react';
 import { Pencil, ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react';
-import type { IGPostState, IGProfileState } from '@/types/profile';
+import type { ContentItem, IGProfileState } from '@/types/profile';
 import {
   IgMoreIcon,
   PhoneBottomOsBar,
@@ -24,10 +24,11 @@ export type PostPreviewEditSection =
 
 interface PostPreviewProps {
   profileState: IGProfileState;
+  content: ContentItem;
   activeSlideIndex: number;
   captureAreaRef: React.RefObject<HTMLDivElement | null>;
   onChangeSlideIndex: (idx: number) => void;
-  onUpdatePost: (patch: Partial<IGPostState>) => void;
+  onUpdateContent: (patch: Partial<ContentItem>) => void;
   onEditSection: (section: PostPreviewEditSection) => void;
 }
 
@@ -47,10 +48,11 @@ function HoverEditOverlay({ label }: { label: string }) {
 
 export default function PostPreview({
   profileState,
+  content,
   activeSlideIndex,
   captureAreaRef,
   onChangeSlideIndex,
-  onUpdatePost,
+  onUpdateContent,
   onEditSection,
 }: PostPreviewProps) {
   const touchStartXRef = useRef<number | null>(null);
@@ -60,7 +62,8 @@ export default function PostPreview({
   const fgHex = isDark ? '#f5f5f5' : '#0f172a';
   const borderHex = isDark ? '#262626' : '#e2e8f0';
 
-  const { profile, phone, post } = profileState;
+  const { profile, phone } = profileState;
+  const post = content;
   const photos = post.photos || [];
   const clampedSlide =
     photos.length === 0 ? 0 : Math.max(0, Math.min(photos.length - 1, activeSlideIndex));
@@ -112,7 +115,11 @@ export default function PostPreview({
       {/* Subtle Live Preview Utility Strip */}
       <div className="w-full max-w-[375px] mb-2.5 flex items-center justify-between bg-white/95 px-3.5 py-2 rounded-2xl border border-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-xs">
         <span className="text-[#3C3C43] truncate">
-          Ketuk area pratinjau untuk edit · Geser foto untuk slide
+          {post.kind === 'reel'
+            ? 'Pratinjau Reel · Ketuk area untuk edit'
+            : post.kind === 'tagged'
+            ? 'Pratinjau Tagged · Ketuk area untuk edit'
+            : 'Pratinjau Feed · Ketuk area untuk edit'}
         </span>
         {photos.length > 1 && (
           <span className="font-mono text-[11px] text-[#8E8E93] tabular-nums shrink-0 ml-2">
@@ -229,7 +236,11 @@ export default function PostPreview({
               }
             }}
             className={`w-full relative overflow-hidden group cursor-pointer focus:outline-none ${
-              post.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]'
+              post.aspectRatio === '1:1'
+                ? 'aspect-square'
+                : post.aspectRatio === '9:15'
+                ? 'aspect-[9/15]'
+                : 'aspect-[4/5]'
             } ${isDark ? 'bg-neutral-900' : 'bg-slate-100'}`}
           >
             <HoverEditOverlay label="Edit Foto Slide" />
@@ -339,7 +350,7 @@ export default function PostPreview({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onUpdatePost({ isLiked: !post.isLiked });
+                    onUpdateContent({ isLiked: !post.isLiked });
                   }}
                   className="flex items-center gap-1.5 focus:outline-none relative z-40"
                   aria-label="Toggle Love"
@@ -412,7 +423,7 @@ export default function PostPreview({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onUpdatePost({ isBookmarked: !post.isBookmarked });
+                  onUpdateContent({ isBookmarked: !post.isBookmarked });
                 }}
                 className="focus:outline-none relative z-40"
                 aria-label="Toggle Bookmark"

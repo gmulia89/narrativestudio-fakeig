@@ -26,6 +26,8 @@ export interface DriveAssetPickContext {
   targetType: CropTargetType;
   targetIndex: number;
   defaultCategory: DriveAssetCategory;
+  contentId?: string;
+  storyId?: string;
 }
 
 interface DriveAssetPickerModalProps {

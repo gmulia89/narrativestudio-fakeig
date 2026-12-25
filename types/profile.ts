@@ -1,4 +1,4 @@
-export type StudioMode = 'profile' | 'post';
+export type StudioMode = 'profiles' | 'profile_view' | 'content' | 'story';
 export type PhoneOsStyle = 'ios' | 'android';
 export type AndroidNavStyle = 'buttons' | 'gesture';
 export type StoryRingMode = 'story' | 'close_friends' | 'none';
@@ -8,12 +8,18 @@ export type WifiMode = 'wifi' | '5g' | '4g';
 export type ProfileTheme = 'light' | 'dark';
 export type PreviewTab = 'feeds' | 'reels' | 'tagged';
 export type PostAspectRatio = '1:1' | '4:5';
+export type ContentAspectRatio = '1:1' | '4:5' | '9:15';
+export type ContentKind = 'feed' | 'reel' | 'tagged';
 export type FeedType = 'single' | 'carousel' | 'reel';
 
-// 4 concise main editor categories (shared across Profile and Post modes)
-export type EditorCategory = 'profil' | 'konten' | 'tampilan' | 'simpan';
-export type ContentSubTab = 'feeds' | 'reels' | 'tagged';
-export type SaveSubTab = 'drive' | 'embed';
+// Story types
+export type StoryBackgroundMode = 'image' | 'gradient' | 'solid';
+export type StoryTextStyle = 'clean' | 'bubble_dark' | 'bubble_light' | 'accent';
+export type StoryStickerType = 'none' | 'location' | 'mention' | 'hashtag' | 'time';
+export type StoryViewerMode = 'viewer' | 'owner';
+
+// Mobile 4-column bottom nav modes
+export type MobileViewMode = 'list' | 'edit' | 'preview';
 
 export type FontClass =
   | 'font-inter'
@@ -35,44 +41,25 @@ export interface HighlightItem {
   ring: HighlightRingMode;
 }
 
-export interface FeedItem {
-  id: number | string;
-  img: string;
-  driveFileId?: string;
-  aspectRatio: PostAspectRatio;
-  views: string;
-  showViews: boolean;
-  pinned: boolean;
-  type: FeedType;
-}
-
-export interface ReelItem {
-  id: number | string;
-  img: string;
-  driveFileId?: string;
-  views: string;
-}
-
-export interface TaggedItem {
-  id: number | string;
-  img: string;
-  driveFileId?: string;
-  aspectRatio: PostAspectRatio;
-}
-
 export interface PostSlideItem {
   id: string;
   img: string;
-  aspectRatio: PostAspectRatio;
+  aspectRatio: ContentAspectRatio;
   driveFileId?: string;
 }
 
-export interface IGPostState {
+export interface ContentItem {
+  id: string;
+  kind: ContentKind;
+  feedType: FeedType;
+  pinned: boolean;
+  showViews: boolean;
+  views: string;
+  aspectRatio: ContentAspectRatio;
+  photos: PostSlideItem[];
   showAudio: boolean;
   audioIcon: string;
   audioText: string;
-  aspectRatio: PostAspectRatio;
-  photos: PostSlideItem[];
   isLiked: boolean;
   isBookmarked: boolean;
   likesCount: string;
@@ -84,6 +71,41 @@ export interface IGPostState {
   caption: string;
   postDateISO: string;
   postDateText: string;
+}
+
+export interface StoryTextOverlay {
+  id: string;
+  text: string;
+  style: StoryTextStyle;
+  color: string;
+  size: 'sm' | 'md' | 'lg';
+  align: 'left' | 'center' | 'right';
+  xPercent: number;
+  yPercent: number;
+}
+
+export interface StoryItem {
+  id: string;
+  label: string;
+  backgroundMode: StoryBackgroundMode;
+  backgroundValue: string;
+  img: string;
+  driveFileId?: string;
+  progressIndex: number;
+  progressTotal: number;
+  timeAgo: string;
+  isCloseFriends: boolean;
+  showMusic: boolean;
+  musicTitle: string;
+  musicArtist: string;
+  textOverlays: StoryTextOverlay[];
+  stickerType: StoryStickerType;
+  stickerText: string;
+  viewerMode: StoryViewerMode;
+  viewsCount: string;
+  replyPlaceholder: string;
+  isLiked: boolean;
+  showBottomOsBar: boolean;
 }
 
 export interface PhoneStatusConfig {
@@ -136,10 +158,8 @@ export interface IGProfileState {
   phone: PhoneStatusConfig;
   profile: ProfileIdentity;
   highlightsConfig: HighlightsConfig;
-  feeds: FeedItem[];
-  reels: ReelItem[];
-  tagged: TaggedItem[];
-  post: IGPostState;
+  contents: ContentItem[];
+  stories: StoryItem[];
 }
 
 export interface WorkspaceState {
@@ -154,11 +174,14 @@ export type CropTargetType =
   | 'feed'
   | 'reel'
   | 'tagged'
-  | 'post';
+  | 'post'
+  | 'story';
 
 export interface CropRequest {
   targetType: CropTargetType;
   targetIndex: number;
+  contentId?: string;
+  storyId?: string;
 }
 
 export type DriveAssetCategory =
@@ -167,7 +190,8 @@ export type DriveAssetCategory =
   | 'Feeds'
   | 'Reels'
   | 'Tagged'
-  | 'Posts';
+  | 'Posts'
+  | 'Stories';
 
 export type DriveFolderName = DriveAssetCategory | 'Backups';
 

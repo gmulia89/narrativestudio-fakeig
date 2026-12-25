@@ -28,8 +28,15 @@ function getCanvasSizeForTarget(
   targetType: CropTargetType | null,
   postRatio: PostAspectRatio
 ): { w: number; h: number } {
-  if (targetType === 'avatar' || targetType === 'viewer_avatar' || targetType === 'highlight') {
+  if (
+    targetType === 'avatar' ||
+    targetType === 'viewer_avatar' ||
+    targetType === 'highlight'
+  ) {
     return { w: 280, h: 280 };
+  }
+  if (targetType === 'story') {
+    return { w: 270, h: 480 };
   }
   if (targetType === 'reel') {
     return { w: 240, h: 400 };
@@ -189,6 +196,8 @@ export default function CropperModal({
       ? 'Potong Foto Kanan Bawah (1:1)'
       : targetType === 'highlight'
       ? 'Potong Foto Highlight (1:1)'
+      : targetType === 'story'
+      ? 'Potong Foto Story (9:16)'
       : targetType === 'reel'
       ? 'Potong Cover Reels (9:15)'
       : `Potong Foto Post (${selectedRatio})`;
@@ -318,6 +327,14 @@ export default function CropperModal({
                 {isCircularGuide && (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div className="w-[92%] h-[92%] rounded-full border-2 border-white/80 shadow-[0_0_0_999px_rgba(15,23,42,0.38)]" />
+                  </div>
+                )}
+
+                {/* Story Safe-Zone Guides (Top Header & Bottom Reply Area) */}
+                {targetType === 'story' && (
+                  <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+                    <div className="h-[14%] border-b border-dashed border-white/50 bg-black/20" />
+                    <div className="h-[14%] border-t border-dashed border-white/50 bg-black/20" />
                   </div>
                 )}
               </div>

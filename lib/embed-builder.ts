@@ -1,10 +1,18 @@
-import type { IGProfileState, PhoneStatusConfig, PreviewTab } from '@/types/profile';
+import type {
+  ContentItem,
+  IGProfileState,
+  PhoneStatusConfig,
+  PreviewTab,
+  StoryItem,
+} from '@/types/profile';
 import {
   createSolidPlaceholderDataUrl,
   escapeHtmlText,
   formatBioToHtml,
   formatCleanIGLink,
   formatLikedByToHtml,
+  getContentCoverImage,
+  getContentsByKind,
   getFontFamilyCssRule,
   isValidImageSrc,
 } from './defaults';
@@ -241,18 +249,25 @@ export function buildStandaloneHtmlString(
     };align-items:center;">${circlesHtml}</div>`;
   }
 
+  const feedItems = getContentsByKind(appState, 'feed');
+  const reelItems = getContentsByKind(appState, 'reel');
+  const taggedItems = getContentsByKind(appState, 'tagged');
+  const effectivePostsCount = appState.autoSyncPosts
+    ? String(feedItems.length)
+    : appState.profile.postsCount || '0';
+
   const feedTileRatio = appState.feedGridRatio === '1:1' ? '1/1' : '4/5';
   const feedsItemsHtml =
-    appState.feeds.length === 0
+    feedItems.length === 0
       ? `<div style="grid-column:span 3;padding:48px 20px;text-align:center;color:${subTextHex};font-size:13px;">No Posts Yet</div>`
-      : appState.feeds
+      : feedItems
           .map((item) => {
             let badgeTopRight = '';
             if (item.pinned) {
               badgeTopRight = `<svg style="width:14px;height:14px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6));" fill="currentColor" viewBox="0 0 24 24"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>`;
-            } else if (item.type === 'carousel') {
+            } else if (item.feedType === 'carousel' || item.photos.length > 1) {
               badgeTopRight = `<svg style="width:14px;height:14px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6));" fill="currentColor" viewBox="0 0 24 24"><path d="M19 3H9c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-4 16H5V9H3v10c0 1.1.9 2 2 2h10v-2z"/></svg>`;
-            } else if (item.type === 'reel') {
+            } else if (item.feedType === 'reel') {
               badgeTopRight = `<svg style="width:14px;height:14px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6));" fill="currentColor" viewBox="0 0 24 24"><path d="M17 3H7a4 4 0 00-4 4v10a4 4 0 004 4h10a4 4 0 004-4V7a4 4 0 00-4-4zm-7 12.5v-7l6 3.5-6 3.5z"/></svg>`;
             }
 
@@ -272,7 +287,7 @@ export function buildStandaloneHtmlString(
 
             return `
               <div style="position:relative;aspect-ratio:${feedTileRatio};background:#e2e8f0;overflow:hidden;">
-                <img src="${item.img}" alt="Feed" style="width:100%;height:100%;object-fit:cover;display:block;">
+                <img src="${getContentCoverImage(item)}" alt="Feed" style="width:100%;height:100%;object-fit:cover;display:block;">
                 <div style="position:absolute;top:6px;right:6px;">${badgeTopRight}</div>
                 ${eyeHtml}
               </div>`;
@@ -280,13 +295,13 @@ export function buildStandaloneHtmlString(
           .join('');
 
   const reelsItemsHtml =
-    appState.reels.length === 0
+    reelItems.length === 0
       ? `<div style="grid-column:span 3;padding:48px 20px;text-align:center;color:${subTextHex};font-size:13px;">No Reels Yet</div>`
-      : appState.reels
+      : reelItems
           .map(
             (item) => `
           <div style="position:relative;aspect-ratio:9/15;background:#e2e8f0;overflow:hidden;">
-            <img src="${item.img}" alt="Reel" style="width:100%;height:100%;object-fit:cover;display:block;">
+            <img src="${getContentCoverImage(item)}" alt="Reel" style="width:100%;height:100%;object-fit:cover;display:block;">
             <div style="position:absolute;inset:auto 0 0 0;height:34px;background:linear-gradient(to top,rgba(0,0,0,0.6),transparent);pointer-events:none;"></div>
             <div style="position:absolute;bottom:6px;left:7px;display:flex;align-items:center;gap:4px;color:#fff;font-size:11.5px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,0.85);">
               <svg style="width:12px;height:12px;" fill="currentColor" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -298,13 +313,13 @@ export function buildStandaloneHtmlString(
 
   const taggedTileRatio = appState.taggedGridRatio === '1:1' ? '1/1' : '4/5';
   const taggedItemsHtml =
-    appState.tagged.length === 0
+    taggedItems.length === 0
       ? `<div style="grid-column:span 3;padding:48px 20px;text-align:center;color:${subTextHex};font-size:13px;">No Tagged Photos Yet</div>`
-      : appState.tagged
+      : taggedItems
           .map(
             (item) => `
           <div style="position:relative;aspect-ratio:${taggedTileRatio};background:#e2e8f0;overflow:hidden;">
-            <img src="${item.img}" alt="Tagged" style="width:100%;height:100%;object-fit:cover;display:block;">
+            <img src="${getContentCoverImage(item)}" alt="Tagged" style="width:100%;height:100%;object-fit:cover;display:block;">
           </div>`
           )
           .join('');
@@ -440,7 +455,7 @@ export function buildStandaloneHtmlString(
           <div style="display:grid;grid-template-columns:repeat(3,1fr);">
             <div>
               <div style="font-weight:700;font-size:15px;">${escapeHtmlText(
-                appState.profile.postsCount || '0'
+                effectivePostsCount
               )}</div>
               <div style="font-size:12px;opacity:0.8;">posts</div>
             </div>
@@ -558,6 +573,7 @@ export function buildStandaloneHtmlString(
 
 export function buildStandalonePostHtmlString(
   appState: IGProfileState,
+  post: ContentItem,
   options: Pick<EmbedBuildOptions, 'frameStyle'>
 ): string {
   const isDark = appState.profileTheme === 'dark';
@@ -565,7 +581,6 @@ export function buildStandalonePostHtmlString(
   const fgHex = isDark ? '#f5f5f5' : '#0f172a';
   const borderHex = isDark ? '#262626' : '#e2e8f0';
   const fontFamilyRule = getFontFamilyCssRule(appState.fontClass);
-  const { post } = appState;
 
   const validAvatar = isValidImageSrc(appState.profile.avatar)
     ? appState.profile.avatar
@@ -603,7 +618,8 @@ export function buildStandalonePostHtmlString(
       </div>`
     : '';
 
-  const aspectRatioCss = post.aspectRatio === '1:1' ? '1 / 1' : '4 / 5';
+  const aspectRatioCss =
+    post.aspectRatio === '1:1' ? '1 / 1' : post.aspectRatio === '9:15' ? '9 / 15' : '4 / 5';
   const slidesHtml =
     post.photos.length === 0
       ? `<div style="min-width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:12px;">Belum ada foto</div>`
@@ -771,6 +787,164 @@ export function buildStandalonePostHtmlString(
       document.getElementById('saveIcon').setAttribute('fill', saved ? 'currentColor' : 'none');
     }
   </script>
+</body>
+</html>`;
+}
+
+export function buildStandaloneStoryHtmlString(
+  appState: IGProfileState,
+  story: StoryItem,
+  options: Pick<EmbedBuildOptions, 'frameStyle'>
+): string {
+  const fontFamilyRule = getFontFamilyCssRule(appState.fontClass);
+  const validAvatar = isValidImageSrc(appState.profile.avatar)
+    ? appState.profile.avatar
+    : createSolidPlaceholderDataUrl(120, 120, '#CBD5E1');
+  const validStoryImg = isValidImageSrc(story.img)
+    ? story.img
+    : createSolidPlaceholderDataUrl(540, 960, '#1C1C1E');
+
+  const segTotal = Math.max(1, Math.min(8, story.progressTotal || 1));
+  const segIndex = Math.max(1, Math.min(segTotal, story.progressIndex || 1));
+  const progressBarsHtml = Array.from({ length: segTotal })
+    .map(
+      (_, idx) =>
+        `<div style="flex:1;height:2.5px;border-radius:999px;background:rgba(255,255,255,0.35);overflow:hidden;"><div style="height:100%;width:${
+          idx < segIndex ? '100%' : '0%'
+        };background:#ffffff;"></div></div>`
+    )
+    .join('');
+
+  const bgCss =
+    story.backgroundMode === 'solid'
+      ? `background:${escapeHtmlText(story.backgroundValue || '#1C1C1E')};`
+      : story.backgroundMode === 'gradient'
+      ? `background:${escapeHtmlText(
+          story.backgroundValue || 'linear-gradient(155deg,#4f46e5,#ec4899)'
+        )};`
+      : 'background:#000000;';
+
+  const overlaysHtml = story.textOverlays
+    .filter((ov) => ov.text.trim())
+    .map((ov) => {
+      const fs = ov.size === 'sm' ? '12px' : ov.size === 'lg' ? '18px' : '14px';
+      const boxCss =
+        ov.style === 'bubble_dark'
+          ? 'background:rgba(0,0,0,0.75);color:#fff;padding:8px 14px;border-radius:12px;'
+          : ov.style === 'bubble_light'
+          ? 'background:rgba(255,255,255,0.95);color:#1C1C1E;padding:8px 14px;border-radius:12px;'
+          : ov.style === 'accent'
+          ? 'background:#007AFF;color:#fff;padding:8px 14px;border-radius:12px;'
+          : `color:${escapeHtmlText(ov.color || '#fff')};text-shadow:0 1px 4px rgba(0,0,0,0.75);`;
+      return `<div style="position:absolute;left:${ov.xPercent}%;top:${ov.yPercent}%;transform:translate(-50%,-50%);max-width:82%;font-weight:600;font-size:${fs};line-height:1.35;text-align:${ov.align};white-space:pre-line;word-break:break-word;${boxCss}">${escapeHtmlText(
+        ov.text
+      )}</div>`;
+    })
+    .join('');
+
+  const stickerHtml =
+    story.stickerType !== 'none' && story.stickerText.trim()
+      ? `<div style="position:absolute;left:50%;bottom:20px;transform:translateX(-50%);padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.95);color:#1C1C1E;font-size:12px;font-weight:700;white-space:nowrap;">${escapeHtmlText(
+          story.stickerType === 'mention' && !story.stickerText.startsWith('@')
+            ? `@${story.stickerText}`
+            : story.stickerType === 'hashtag' && !story.stickerText.startsWith('#')
+            ? `#${story.stickerText}`
+            : story.stickerText
+        )}</div>`
+      : '';
+
+  const outerBezelCss =
+    options.frameStyle === 'phone'
+      ? 'border-radius:36px;box-shadow:0 20px 45px -10px rgba(15,23,42,0.38), 0 0 0 8px #1e293b;'
+      : 'border-radius:20px;border:1px solid rgba(0,0,0,0.12);';
+
+  const statusBarHtml =
+    options.frameStyle === 'phone'
+      ? buildEmbedOsStatusBarHtml(appState.phone, '#000000', '#FFFFFF', true)
+      : '';
+  const bottomOsHtml =
+    options.frameStyle === 'phone' && story.showBottomOsBar
+      ? buildEmbedOsBottomBarHtml(appState.phone, '#000000', '#FFFFFF', '#1f1f1f')
+      : '';
+
+  const bottomActionHtml =
+    story.viewerMode === 'owner'
+      ? `<div style="display:flex;align-items:center;justify-content:space-between;color:#fff;font-size:12px;font-weight:600;padding:4px 2px;">
+          <span>${escapeHtmlText(story.viewsCount || '0')} Tayangan</span>
+          <span>•••</span>
+        </div>`
+      : `<div style="display:flex;align-items:center;gap:10px;color:#fff;">
+          <div style="flex:1;height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.55);background:rgba(0,0,0,0.2);display:flex;align-items:center;font-size:12.5px;color:rgba(255,255,255,0.85);">${escapeHtmlText(
+            story.replyPlaceholder || 'Kirim pesan...'
+          )}</div>
+          <span style="font-size:20px;color:${story.isLiked ? '#FF3B30' : '#fff'};">${
+            story.isLiked ? '♥' : '♡'
+          }</span>
+        </div>`;
+
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${escapeHtmlText(story.label || appState.profile.username || 'story')}</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: transparent; font-family: ${fontFamilyRule}; display: flex; justify-content: center; padding: 12px; -webkit-font-smoothing: antialiased; }
+  .ig-story-shell { width: 100%; max-width: 360px; background: #000; color: #fff; ${outerBezelCss} overflow: hidden; user-select: none; }
+</style>
+</head>
+<body>
+  <div class="ig-story-shell">
+    ${statusBarHtml}
+    <div style="position:relative;width:100%;aspect-ratio:9/16;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;${bgCss}">
+      ${
+        story.backgroundMode === 'image'
+          ? `<img src="${validStoryImg}" alt="Story" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;">`
+          : ''
+      }
+      <div style="position:absolute;inset:0 0 auto 0;height:110px;background:linear-gradient(to bottom,rgba(0,0,0,0.6),transparent);pointer-events:none;"></div>
+      <div style="position:absolute;inset:auto 0 0 0;height:110px;background:linear-gradient(to top,rgba(0,0,0,0.65),transparent);pointer-events:none;"></div>
+      <div style="position:relative;z-index:2;padding:10px 12px 0;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;gap:4px;">${progressBarsHtml}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <img src="${validAvatar}" alt="Avatar" style="width:32px;height:32px;border-radius:999px;object-fit:cover;border:${
+              story.isCloseFriends ? '2px solid #34C759' : '1px solid rgba(255,255,255,0.6)'
+            };flex-shrink:0;">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;">
+                <span>${escapeHtmlText(appState.profile.username || 'username')}</span>
+                <span style="opacity:0.75;font-weight:500;">${escapeHtmlText(
+                  story.timeAgo
+                )}</span>
+              </div>
+              ${
+                story.showMusic && (story.musicTitle || story.musicArtist)
+                  ? `<div style="font-size:10.5px;opacity:0.9;">♪ ${escapeHtmlText(
+                      [story.musicTitle, story.musicArtist].filter(Boolean).join(' • ')
+                    )}</div>`
+                  : ''
+              }
+            </div>
+          </div>
+          ${
+            story.isCloseFriends
+              ? '<span style="background:#34C759;color:#fff;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;">★</span>'
+              : ''
+          }
+        </div>
+      </div>
+      <div style="position:relative;z-index:2;flex:1;">
+        ${overlaysHtml}
+        ${stickerHtml}
+      </div>
+      <div style="position:relative;z-index:2;padding:0 12px 12px;">
+        ${bottomActionHtml}
+      </div>
+    </div>
+    ${bottomOsHtml}
+  </div>
 </body>
 </html>`;
 }

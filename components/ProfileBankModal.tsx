@@ -16,7 +16,11 @@ import {
   Users,
 } from 'lucide-react';
 import type { IGProfileState } from '@/types/profile';
-import { createSolidPlaceholderDataUrl, isValidImageSrc } from '@/lib/defaults';
+import {
+  createSolidPlaceholderDataUrl,
+  getContentsByKind,
+  isValidImageSrc,
+} from '@/lib/defaults';
 
 interface ProfileBankModalProps {
   open: boolean;
@@ -124,7 +128,7 @@ export default function ProfileBankModal({
                     Bank Profil Bersama
                   </h3>
                   <p className="text-[11px] text-[#636366] truncate">
-                    Karakter terhubung otomatis antara Fake Profile &amp; Fake Post
+                    Karakter terhubung otomatis antara Profil, Content &amp; Story
                   </p>
                 </div>
               </div>
@@ -282,7 +286,7 @@ export default function ProfileBankModal({
                               )}
                             </div>
                             <div className="text-xs text-[#636366] truncate mt-0.5 tabular-nums">
-                              {display} · {p.feeds.length} Feed · {p.post.photos.length} Slide Post
+                              {display} · {getContentsByKind(p, 'feed').length} Feed · {getContentsByKind(p, 'reel').length} Reel · {getContentsByKind(p, 'tagged').length} Tag · {p.stories.length} Story
                             </div>
                           </div>
                         </button>

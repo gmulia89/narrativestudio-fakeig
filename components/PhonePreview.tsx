@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Pencil, ArrowUpDown, Check } from 'lucide-react';
-import type { IGProfileState, PreviewTab } from '@/types/profile';
+import type { ContentKind, IGProfileState, PreviewTab } from '@/types/profile';
 import {
   IgBackIcon,
   IgMoreIcon,
@@ -13,6 +13,8 @@ import {
   createSolidPlaceholderDataUrl,
   formatBioToHtml,
   formatCleanIGLink,
+  getContentCoverImage,
+  getContentsByKind,
   getPhoneFontClassName,
   isValidImageSrc,
 } from '@/lib/defaults';
@@ -35,6 +37,7 @@ interface PhonePreviewProps {
   onSwitchPreviewTab: (tab: PreviewTab) => void;
   onEditSection: (section: PreviewEditSection) => void;
   onReorderFeeds: (fromIndex: number, toIndex: number) => void;
+  onSelectContentItem?: (contentId: string, kind: ContentKind) => void;
 }
 
 function HoverEditOverlay({ label }: { label: string }) {
@@ -59,14 +62,19 @@ export default function PhonePreview({
   onSwitchPreviewTab,
   onEditSection,
   onReorderFeeds,
+  onSelectContentItem,
 }: PhonePreviewProps) {
   const [scrollPos, setScrollPos] = useState(0);
   const [isReorderingFeeds, setIsReorderingFeeds] = useState(false);
 
+  const feedItems = getContentsByKind(profileState, 'feed');
+  const reelItems = getContentsByKind(profileState, 'reel');
+  const taggedItems = getContentsByKind(profileState, 'tagged');
+
   const reorderActive =
     isReorderingFeeds &&
     profileState.activePreviewTab === 'feeds' &&
-    profileState.feeds.length > 1;
+    feedItems.length > 1;
 
   const { dragIndex, hoverIndex, startDrag } = usePointerReorder({
     groupId: 'preview-feeds',
@@ -125,10 +133,10 @@ export default function PhonePreview({
 
   const activeContentLabel =
     profileState.activePreviewTab === 'reels'
-      ? 'Edit Reels'
+      ? 'Kelola Reels di Fake Content'
       : profileState.activePreviewTab === 'tagged'
-      ? 'Edit Tagged'
-      : 'Edit Feeds';
+      ? 'Kelola Tagged di Fake Content'
+      : 'Kelola Feeds di Fake Content';
 
   const handleKeyActivate = (
     e: React.KeyboardEvent,
@@ -150,7 +158,7 @@ export default function PhonePreview({
             : 'Ketuk area pratinjau untuk langsung mengedit'}
         </span>
         <div className="flex items-center gap-2 shrink-0">
-          {profileState.activePreviewTab === 'feeds' && profileState.feeds.length > 1 && (
+          {profileState.activePreviewTab === 'feeds' && feedItems.length > 1 && (
             <button
               type="button"
               onClick={() => setIsReorderingFeeds((v) => !v)}
@@ -321,9 +329,9 @@ export default function PhonePreview({
                     </div>
                     <div className="grid grid-cols-3 text-left gap-1">
                       <div className="min-w-0">
-                        <div className="font-bold text-[15px] leading-tight truncate">
+                        <div className="font-bold text-[15px] leading-tight truncate tabular-nums">
                           {profileState.autoSyncPosts
-                            ? String(profileState.feeds.length)
+                            ? String(feedItems.length)
                             : profileState.profile.postsCount || '0'}
                         </div>
                         <div className="text-[12px] opacity-80 leading-tight truncate">
@@ -682,7 +690,7 @@ export default function PhonePreview({
                 {/* GRID: FEEDS */}
                 {profileState.activePreviewTab === 'feeds' && (
                   <div className="grid grid-cols-3 gap-[1.5px]">
-                    {profileState.feeds.length === 0 ? (
+                    {feedItems.length === 0 ? (
                       <div className="col-span-3 py-14 px-6 flex flex-col items-center justify-center text-center">
                         <div
                           style={{ border: `1.8px solid ${fgHex}`, opacity: 0.75 }}
@@ -705,11 +713,11 @@ export default function PhonePreview({
                         </div>
                         <div className="font-bold text-[15px] tracking-tight">No Posts Yet</div>
                         <div style={{ color: subTextHex }} className="text-[12px] mt-1">
-                          When this account shares photos, you&apos;ll see them here.
+                          Tambahkan Feed melalui menu Fake Content.
                         </div>
                       </div>
                     ) : (
-                      profileState.feeds.map((item, idx) => {
+                      feedItems.map((item, idx) => {
                         const shouldShowViews =
                           profileState.showFeedViews !== false &&
                           item.showViews !== false &&
@@ -720,6 +728,9 @@ export default function PhonePreview({
                           dragIndex !== null &&
                           hoverIndex === idx &&
                           hoverIndex !== dragIndex;
+                        const coverSrc = getContentCoverImage(item);
+                        const isCarousel =
+                          item.feedType === 'carousel' || item.photos.length > 1;
 
                         return (
                           <div
@@ -728,6 +739,14 @@ export default function PhonePreview({
                             data-reorder-index={idx}
                             onPointerDown={
                               reorderActive ? (e) => startDrag(idx, e) : undefined
+                            }
+                            onClick={
+                              !reorderActive && onSelectContentItem
+                                ? (e) => {
+                                    e.stopPropagation();
+                                    onSelectContentItem(item.id, 'feed');
+                                  }
+                                : undefined
                             }
                             style={{ backgroundColor: '#e2e8f0' }}
                             className={`relative ${feedAspectClass} overflow-hidden transition-all duration-150 ${
@@ -744,7 +763,7 @@ export default function PhonePreview({
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
-                              src={item.img}
+                              src={coverSrc}
                               alt={`Feed ${idx + 1}`}
                               referrerPolicy="no-referrer"
                               draggable={false}
@@ -771,7 +790,7 @@ export default function PhonePreview({
                                 >
                                   <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
                                 </svg>
-                              ) : item.type === 'carousel' ? (
+                              ) : isCarousel ? (
                                 <svg
                                   style={{
                                     color: '#ffffff',
@@ -783,7 +802,7 @@ export default function PhonePreview({
                                 >
                                   <path d="M19 3H9c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-4 16H5V9H3v10c0 1.1.9 2 2 2h10v-2z" />
                                 </svg>
-                              ) : item.type === 'reel' ? (
+                              ) : item.feedType === 'reel' ? (
                                 <svg
                                   style={{
                                     color: '#ffffff',
@@ -841,7 +860,7 @@ export default function PhonePreview({
                 {/* GRID: REELS */}
                 {profileState.activePreviewTab === 'reels' && (
                   <div className="grid grid-cols-3 gap-[1.5px]">
-                    {profileState.reels.length === 0 ? (
+                    {reelItems.length === 0 ? (
                       <div className="col-span-3 py-14 px-6 flex flex-col items-center justify-center text-center">
                         <div
                           style={{ border: `1.8px solid ${fgHex}`, opacity: 0.75 }}
@@ -861,19 +880,27 @@ export default function PhonePreview({
                         </div>
                         <div className="font-bold text-[15px] tracking-tight">No Reels Yet</div>
                         <div style={{ color: subTextHex }} className="text-[12px] mt-1">
-                          Reels shared by this profile will appear here.
+                          Tambahkan Reel melalui menu Fake Content.
                         </div>
                       </div>
                     ) : (
-                      profileState.reels.map((item, idx) => (
+                      reelItems.map((item, idx) => (
                         <div
                           key={item.id}
+                          onClick={
+                            onSelectContentItem
+                              ? (e) => {
+                                  e.stopPropagation();
+                                  onSelectContentItem(item.id, 'reel');
+                                }
+                              : undefined
+                          }
                           style={{ backgroundColor: '#e2e8f0' }}
                           className="relative aspect-[9/15] overflow-hidden"
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={item.img}
+                            src={getContentCoverImage(item)}
                             alt={`Reel ${idx + 1}`}
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover block"
@@ -906,7 +933,7 @@ export default function PhonePreview({
                 {/* GRID: TAGGED */}
                 {profileState.activePreviewTab === 'tagged' && (
                   <div className="grid grid-cols-3 gap-[1.5px]">
-                    {profileState.tagged.length === 0 ? (
+                    {taggedItems.length === 0 ? (
                       <div className="col-span-3 py-14 px-6 flex flex-col items-center justify-center text-center">
                         <div
                           style={{ border: `1.8px solid ${fgHex}`, opacity: 0.75 }}
@@ -936,19 +963,27 @@ export default function PhonePreview({
                           Photos and Videos of This User
                         </div>
                         <div style={{ color: subTextHex }} className="text-[12px] mt-1">
-                          When people tag this account in photos, they&apos;ll appear here.
+                          Tambahkan Tagged melalui menu Fake Content.
                         </div>
                       </div>
                     ) : (
-                      profileState.tagged.map((item, idx) => (
+                      taggedItems.map((item, idx) => (
                         <div
                           key={item.id}
+                          onClick={
+                            onSelectContentItem
+                              ? (e) => {
+                                  e.stopPropagation();
+                                  onSelectContentItem(item.id, 'tagged');
+                                }
+                              : undefined
+                          }
                           style={{ backgroundColor: '#e2e8f0' }}
                           className={`relative ${taggedAspectClass} overflow-hidden`}
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={item.img}
+                            src={getContentCoverImage(item)}
                             alt={`Tagged ${idx + 1}`}
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover block"

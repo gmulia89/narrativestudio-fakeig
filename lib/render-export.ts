@@ -16,7 +16,7 @@ export async function renderPhoneViewportImage(options: {
   theme: ProfileTheme;
   username: string;
   format: ExportImageFormat;
-  filePrefix?: 'ig_profile' | 'ig_post';
+  filePrefix?: 'ig_profile' | 'ig_post' | 'ig_story';
   fixedHeight?: number | 'auto';
 }): Promise<RenderedImageResult> {
   const {

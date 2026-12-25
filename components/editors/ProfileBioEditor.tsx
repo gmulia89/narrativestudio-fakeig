@@ -7,7 +7,11 @@ import type {
   IGProfileState,
   StoryRingMode,
 } from '@/types/profile';
-import { createSolidPlaceholderDataUrl, isValidImageSrc } from '@/lib/defaults';
+import {
+  createSolidPlaceholderDataUrl,
+  getContentsByKind,
+  isValidImageSrc,
+} from '@/lib/defaults';
 import InfoTooltip from '@/components/InfoTooltip';
 import CupertinoSwitch from '@/components/CupertinoSwitch';
 
@@ -324,7 +328,7 @@ export default function ProfileBioEditor({
             type="text"
             value={
               profileState.autoSyncPosts
-                ? String(profileState.feeds.length)
+                ? String(getContentsByKind(profileState, 'feed').length)
                 : profile.postsCount
             }
             onChange={(e) => {
