@@ -34,6 +34,7 @@ interface SaveLoadDriveEditorProps {
   projects: ProjectWorkspace[];
   activeProject: ProjectWorkspace;
   storageBytes: number;
+  idbCacheBytes?: number;
   googleUser: User | null;
   hasDriveToken: boolean;
   isSigningIn: boolean;
@@ -65,6 +66,7 @@ export default function SaveLoadDriveEditor({
   projects,
   activeProject,
   storageBytes,
+  idbCacheBytes = 0,
   googleUser,
   hasDriveToken,
   isSigningIn,
@@ -509,7 +511,7 @@ export default function SaveLoadDriveEditor({
                     Cara Kerja Penyimpanan Local Storage di Aplikasi Ini
                   </p>
                   <p>
-                    Seluruh Workspace, Profile, Fake Content, dan Fake Story disimpan langsung di browser perangkat Anda (<strong>Local Storage</strong>) dengan kapasitas terbatas sekitar <strong>5 MB</strong>.
+                    Teks, struktur Workspace, Profile, Fake Content, Fake Comment, dan Fake Story disimpan ringan di <strong>Local Storage</strong> (±<strong>5 MB</strong>). Seluruh file gambar disimpan terpisah di <strong>IndexedDB</strong> agar Local Storage tidak cepat penuh dan tetap cepat saat halaman di-refresh.
                   </p>
                 </div>
               </div>
@@ -518,7 +520,7 @@ export default function SaveLoadDriveEditor({
                   Data bisa <strong>hilang</strong> jika Anda membersihkan cache/riwayat browser, memakai mode penyamaran (Incognito), atau berganti perangkat.
                 </li>
                 <li>
-                  Saat Anda menekan tombol <strong>Sign-out Google</strong>, seluruh data lokal di browser akan dibersihkan kembali ke placeholder (dengan konfirmasi terlebih dahulu).
+                  Saat Anda menekan tombol <strong>Sign-out Google</strong>, seluruh data di <strong>Local Storage</strong> maupun cache gambar di <strong>IndexedDB</strong> akan dibersihkan kembali ke placeholder (dengan konfirmasi terlebih dahulu).
                 </li>
                 <li>
                   Untuk cadangan permanen, gunakan tab <strong>Backup JSON</strong> untuk mengunduh file <code>.json</code> ke komputer atau menyimpannya ke Google Drive.
@@ -531,8 +533,8 @@ export default function SaveLoadDriveEditor({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-[#1C1C1E] inline-flex items-center gap-1">
-                  <span>Pemakaian Memori Browser</span>
-                  <InfoTooltip text="Gambar dikompresi WebP agar hemat ruang Local Storage (~5.000 KB)." />
+                  <span>Local Storage (Teks &amp; Struktur)</span>
+                  <InfoTooltip text="Gambar tidak lagi disimpan di Local Storage sehingga kapasitas 5 MB tetap sangat lega untuk teks, pengaturan, dan komentar." />
                 </span>
                 <span className="font-mono font-medium text-[#636366] tabular-nums">
                   {storageKb.toLocaleString('id-ID')} KB / 5.000 KB ({pct}%)
@@ -548,11 +550,21 @@ export default function SaveLoadDriveEditor({
               </div>
             </div>
 
+            <div className="pt-2.5 border-t border-black/[0.06] flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#1C1C1E] inline-flex items-center gap-1">
+                <span>Cache Gambar (IndexedDB)</span>
+                <InfoTooltip text="Menampung gambar WebP dari Google Drive (tetap privat) dan foto manual lokal agar tampil instan tanpa unduh ulang tiap refresh." />
+              </span>
+              <span className="font-mono font-medium text-[#636366] tabular-nums shrink-0">
+                {formatBytesCompact(idbCacheBytes)}
+              </span>
+            </div>
+
             <div className="pt-2 border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] text-[#636366]">
                 {pct > 80
-                  ? 'Kapasitas hampir penuh. Segera ekspor JSON atau hapus media yang tidak terpakai.'
-                  : 'Ruang penyimpanan lokal masih aman untuk menyimpan draf.'}
+                  ? 'Kapasitas Local Storage hampir penuh. Segera ekspor JSON atau rapikan data teks.'
+                  : 'Ruang Local Storage masih sangat lega.'}
               </p>
               <button
                 type="button"

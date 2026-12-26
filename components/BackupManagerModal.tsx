@@ -30,6 +30,7 @@ interface BackupManagerModalProps {
   projects: ProjectWorkspace[];
   activeProject: ProjectWorkspace;
   storageBytes: number;
+  idbCacheBytes?: number;
   googleUser: User | null;
   hasDriveToken: boolean;
   isSigningIn: boolean;
@@ -94,6 +95,7 @@ export default function BackupManagerModal({
   projects,
   activeProject,
   storageBytes,
+  idbCacheBytes = 0,
   googleUser,
   hasDriveToken,
   isSigningIn,
@@ -292,6 +294,7 @@ export default function BackupManagerModal({
                   projects={projects}
                   activeProject={activeProject}
                   storageBytes={storageBytes}
+                  idbCacheBytes={idbCacheBytes}
                   googleUser={googleUser}
                   hasDriveToken={hasDriveToken}
                   isSigningIn={isSigningIn}
@@ -322,6 +325,7 @@ export default function BackupManagerModal({
                   projects={projects}
                   activeProject={activeProject}
                   storageBytes={storageBytes}
+                  idbCacheBytes={idbCacheBytes}
                   googleUser={googleUser}
                   hasDriveToken={hasDriveToken}
                   isSigningIn={isSigningIn}

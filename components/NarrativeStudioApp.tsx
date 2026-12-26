@@ -66,6 +66,12 @@ import {
 } from '@/lib/defaults';
 import { dataUrlToBlob, encodeCanvasToWebp } from '@/lib/webp';
 import {
+  dehydrateSnapshotToIdb,
+  hydrateRawSnapshotFromIdbAndDrive,
+  idbClearAll,
+  idbEstimateBytes,
+} from '@/lib/media-cache';
+import {
   AUTOSYNC_FILENAME,
   DriveAuthError,
   deleteDriveFile,
@@ -221,6 +227,7 @@ export default function NarrativeStudioApp() {
 
   const [saveStatusText, setSaveStatusText] = useState('Tersimpan di Browser');
   const [storageBytes, setStorageBytes] = useState(0);
+  const [idbCacheBytes, setIdbCacheBytes] = useState(0);
 
   // Google Auth & Drive state
   const [googleUser, setGoogleUser] = useState<User | null>(null);
@@ -337,11 +344,10 @@ export default function NarrativeStudioApp() {
     [activeProfile]
   );
 
-  // 1. Hydrate from localStorage on mount via queueMicrotask (supports v2 Proyek & legacy workspace migration)
+  // 1. Hydrate from localStorage + IndexedDB on mount (supports v2 Proyek & legacy workspace migration)
   useEffect(() => {
     let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
+    const loadInitial = async () => {
       try {
         const projectsRaw = localStorage.getItem(PROJECTS_STORAGE_KEY);
         if (projectsRaw) {
@@ -350,12 +356,17 @@ export default function NarrativeStudioApp() {
             projects?: unknown[];
           };
           if (parsed && Array.isArray(parsed.projects) && parsed.projects.length > 0) {
-            const normalizedProjects = parsed.projects.map((proj, idx) =>
-              normalizeProjectObject(proj, idx)
+            const hydratedRaw = (await hydrateRawSnapshotFromIdbAndDrive(
+              parsed
+            )) as { activeProjectId?: string; projects?: unknown[] };
+            if (!active) return;
+            const normalizedProjects = (hydratedRaw.projects || []).map(
+              (proj, idx) => normalizeProjectObject(proj, idx)
             );
             const activeProj =
-              normalizedProjects.find((p) => p.id === parsed.activeProjectId) ||
-              normalizedProjects[0];
+              normalizedProjects.find(
+                (p) => p.id === hydratedRaw.activeProjectId
+              ) || normalizedProjects[0];
             const activeProf =
               activeProj.profiles.find(
                 (p) => p.id === activeProj.activeProfileId
@@ -366,6 +377,7 @@ export default function NarrativeStudioApp() {
             });
             setActiveContentId(activeProf.contents[0]?.id || '');
             setActiveStoryId(activeProf.stories[0]?.id || '');
+            setIdbCacheBytes(await idbEstimateBytes());
             return;
           }
         }
@@ -387,9 +399,18 @@ export default function NarrativeStudioApp() {
             profiles?: Record<string, unknown>[];
           };
           if (parsed && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
-            const normalized = parsed.profiles.map(normalizeProfileObject);
+            const hydratedRaw = (await hydrateRawSnapshotFromIdbAndDrive(
+              parsed
+            )) as {
+              activeProfileId?: string;
+              profiles?: Record<string, unknown>[];
+            };
+            if (!active) return;
+            const normalized = (hydratedRaw.profiles || []).map(
+              normalizeProfileObject
+            );
             const activeProf =
-              normalized.find((p) => p.id === parsed.activeProfileId) ||
+              normalized.find((p) => p.id === hydratedRaw.activeProfileId) ||
               normalized[0];
             const nowIso = new Date().toISOString();
             const migratedProject: ProjectWorkspace = {
@@ -406,36 +427,49 @@ export default function NarrativeStudioApp() {
             });
             setActiveContentId(activeProf.contents[0]?.id || '');
             setActiveStoryId(activeProf.stories[0]?.id || '');
+            setIdbCacheBytes(await idbEstimateBytes());
           }
         }
       } catch (err) {
         console.warn('Gagal memuat localStorage:', err);
       } finally {
-        setHydrated(true);
+        if (active) setHydrated(true);
       }
-    });
+    };
+    void loadInitial();
     return () => {
       active = false;
     };
   }, []);
 
-  // 2. Persist multi-Proyek root state to localStorage
+  // 2. Persist lightweight text/structure to localStorage & raster images to IndexedDB
   useEffect(() => {
     if (!hydrated) return;
+    let cancelled = false;
     const timer = setTimeout(() => {
-      try {
-        const serialized = JSON.stringify(rootState);
-        setStorageBytes(new Blob([serialized]).size);
-        localStorage.setItem(PROJECTS_STORAGE_KEY, serialized);
-        setSaveStatusText(
-          hasDriveToken ? 'Tersimpan · Drive Siap' : 'Tersimpan di Browser'
-        );
-      } catch (err) {
-        console.warn('LocalStorage penuh:', err);
-        setSaveStatusText('Memori Browser Penuh (Gunakan Backup JSON / Drive)');
-      }
+      void (async () => {
+        try {
+          const { dehydrated, idbBytes } = await dehydrateSnapshotToIdb(rootState);
+          if (cancelled) return;
+          const serialized = JSON.stringify(dehydrated);
+          setStorageBytes(new Blob([serialized]).size);
+          setIdbCacheBytes(idbBytes);
+          localStorage.setItem(PROJECTS_STORAGE_KEY, serialized);
+          setSaveStatusText(
+            hasDriveToken ? 'Tersimpan · Drive Siap' : 'Tersimpan di Browser'
+          );
+        } catch (err) {
+          console.warn('LocalStorage penuh:', err);
+          if (!cancelled) {
+            setSaveStatusText('Memori Browser Penuh (Gunakan Backup JSON / Drive)');
+          }
+        }
+      })();
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [rootState, hydrated, hasDriveToken]);
 
   // Keep latest rootState accessible to async autosync callbacks
@@ -694,7 +728,7 @@ export default function NarrativeStudioApp() {
         const candidates = backups.slice(0, 5);
         let newest: {
           file: DriveBackupFile;
-          root: StudioRootState;
+          rawParsed: unknown;
           effectiveMs: number;
         } | null = null;
 
@@ -702,15 +736,15 @@ export default function NarrativeStudioApp() {
           try {
             const rawText = await loadDriveBackupText(accessToken, file.id);
             const parsed = JSON.parse(rawText) as unknown;
-            const extracted = parseDriveSnapshotPreserveIds(parsed, file.name);
-            if (!extracted) continue;
+            const probe = parseDriveSnapshotPreserveIds(parsed, file.name);
+            if (!probe) continue;
             const modMs = file.modifiedTime ? Date.parse(file.modifiedTime) : 0;
             const effectiveMs = Math.max(
               Number.isNaN(modMs) ? 0 : modMs,
-              extracted.exportedAtMs
+              probe.exportedAtMs
             );
             if (!newest || effectiveMs > newest.effectiveMs) {
-              newest = { file, root: extracted.root, effectiveMs };
+              newest = { file, rawParsed: parsed, effectiveMs };
             }
           } catch (fileErr) {
             if (fileErr instanceof DriveAuthError) throw fileErr;
@@ -719,25 +753,44 @@ export default function NarrativeStudioApp() {
         }
 
         if (newest) {
+          // Hydrate Drive media cache-first from IndexedDB (downloads only cache misses)
+          const hydratedRaw = await hydrateRawSnapshotFromIdbAndDrive(
+            newest.rawParsed,
+            accessToken,
+            fetchDriveAssetAsDataUrl
+          );
+          const extracted = parseDriveSnapshotPreserveIds(
+            hydratedRaw,
+            newest.file.name
+          );
+          if (!extracted) {
+            throw new Error('Data JSON dari Drive tidak valid.');
+          }
+
           const nextProj =
-            newest.root.projects.find((p) => p.id === newest!.root.activeProjectId) ||
-            newest.root.projects[0];
+            extracted.root.projects.find(
+              (p) => p.id === extracted.root.activeProjectId
+            ) || extracted.root.projects[0];
           const nextProf =
             nextProj.profiles.find((p) => p.id === nextProj.activeProfileId) ||
             nextProj.profiles[0];
 
-          const nextSig = serializeRootSignature(newest.root);
+          const nextSig = serializeRootSignature(extracted.root);
           lastSyncedJsonRef.current = nextSig;
-          latestRootStateRef.current = newest.root;
-          setRootState(newest.root);
+          latestRootStateRef.current = extracted.root;
+          setRootState(extracted.root);
           setSelectedWorkspaceId(nextProj.id);
           setActiveContentId(nextProf.contents[0]?.id || '');
           setActiveStoryId(nextProf.stories[0]?.id || '');
           setActiveSlideIndex(0);
           setSelectedOverlayId(null);
           try {
-            const serialized = JSON.stringify(newest.root);
+            const { dehydrated, idbBytes } = await dehydrateSnapshotToIdb(
+              extracted.root
+            );
+            const serialized = JSON.stringify(dehydrated);
             setStorageBytes(new Blob([serialized]).size);
+            setIdbCacheBytes(idbBytes);
             localStorage.setItem(PROJECTS_STORAGE_KEY, serialized);
           } catch {}
           setLastSyncedAt(newest.file.modifiedTime || new Date().toISOString());
@@ -1314,6 +1367,8 @@ export default function NarrativeStudioApp() {
       localStorage.removeItem(WORKSPACE_STORAGE_KEY);
       LEGACY_STORAGE_KEYS.forEach((k) => localStorage.removeItem(k));
     } catch {}
+    void idbClearAll();
+    setIdbCacheBytes(0);
     const defProject = getDefaultProjectState();
     const defProfile = defProject.profiles[0];
     setRootState({ activeProjectId: defProject.id, projects: [defProject] });
@@ -1375,10 +1430,12 @@ export default function NarrativeStudioApp() {
       setCloudSyncState('offline');
       setCloudSyncError(null);
       setLastSyncedAt(null);
+      await idbClearAll();
+      setIdbCacheBytes(0);
       executeResetDefault();
       setSaveStatusText('Data lokal dibersihkan (placeholder)');
       setDriveStatusMessage({
-        text: 'Anda telah keluar dari Google dan seluruh data lokal dibersihkan kembali ke placeholder.',
+        text: 'Anda telah keluar dari Google dan seluruh data lokal serta cache gambar dibersihkan kembali ke placeholder.',
       });
       isSigningOutRef.current = false;
     }
@@ -1910,70 +1967,21 @@ export default function NarrativeStudioApp() {
         return;
       }
 
-      if (driveTokenForHydration) {
-        for (const proj of importedProjects) {
-          for (const prof of proj.profiles) {
-            if (
-              prof.profile.avatarDriveFileId &&
-              !prof.profile.avatar.startsWith('data:image/webp')
-            ) {
-              try {
-                prof.profile.avatar = await fetchDriveAssetAsDataUrl(
-                  driveTokenForHydration,
-                  prof.profile.avatarDriveFileId
-                );
-              } catch {}
-            }
-
-            if (
-              prof.profile.viewerAvatarDriveFileId &&
-              !prof.profile.viewerAvatar.startsWith('data:image/webp')
-            ) {
-              try {
-                prof.profile.viewerAvatar = await fetchDriveAssetAsDataUrl(
-                  driveTokenForHydration,
-                  prof.profile.viewerAvatarDriveFileId
-                );
-              } catch {}
-            }
-
-            for (const hl of prof.highlightsConfig.items) {
-              if (hl.driveFileId && !hl.img.startsWith('data:image/webp')) {
-                try {
-                  hl.img = await fetchDriveAssetAsDataUrl(
-                    driveTokenForHydration,
-                    hl.driveFileId
-                  );
-                } catch {}
-              }
-            }
-
-            for (const item of prof.contents) {
-              for (const sl of item.photos) {
-                if (sl.driveFileId && !sl.img.startsWith('data:image/webp')) {
-                  try {
-                    sl.img = await fetchDriveAssetAsDataUrl(
-                      driveTokenForHydration,
-                      sl.driveFileId
-                    );
-                  } catch {}
-                }
-              }
-            }
-
-            for (const st of prof.stories) {
-              if (st.driveFileId && !st.img.startsWith('data:image/webp')) {
-                try {
-                  st.img = await fetchDriveAssetAsDataUrl(
-                    driveTokenForHydration,
-                    st.driveFileId
-                  );
-                } catch {}
-              }
-            }
-          }
-        }
-      }
+      const hydratedImported = await hydrateRawSnapshotFromIdbAndDrive(
+        importedProjects.length > 0 ? { projects: importedProjects } : parsed,
+        driveTokenForHydration,
+        fetchDriveAssetAsDataUrl
+      );
+      const hydratedList =
+        hydratedImported &&
+        typeof hydratedImported === 'object' &&
+        Array.isArray((hydratedImported as { projects?: unknown[] }).projects)
+          ? (
+              (hydratedImported as { projects: unknown[] }).projects
+            ).map((proj, idx) => normalizeProjectObject(proj, idx))
+          : importedProjects;
+      importedProjects.splice(0, importedProjects.length, ...hydratedList);
+      setIdbCacheBytes(await idbEstimateBytes());
 
       const targetProj =
         mode === 'replace'
@@ -2336,7 +2344,7 @@ export default function NarrativeStudioApp() {
         open: true,
         title: 'Sign-out & Bersihkan Semua Data Lokal?',
         description:
-          'Saat keluar dari Google, seluruh Workspace, Profile, Fake Content, dan Fake Story di browser ini akan dihapus dan dikembalikan ke placeholder. Cadangan yang sudah tersimpan di Google Drive tetap aman.',
+          'Saat keluar dari Google, seluruh Workspace, Profile, Fake Content, Fake Comment, Fake Story, dan cache gambar di IndexedDB pada browser ini akan dihapus kembali ke placeholder. Cadangan di Google Drive tetap aman.',
         confirmLabel: 'Sign-out & Bersihkan',
         destructive: true,
       };
@@ -3776,6 +3784,7 @@ export default function NarrativeStudioApp() {
         projects={rootState.projects}
         activeProject={activeProject}
         storageBytes={storageBytes}
+        idbCacheBytes={idbCacheBytes}
         googleUser={googleUser}
         hasDriveToken={hasDriveToken}
         isSigningIn={isSigningIn}
