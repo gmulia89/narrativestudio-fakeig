@@ -31,6 +31,7 @@ const MODE_LABELS: Record<StudioMode, string> = {
   profiles: 'Profile',
   profile_view: 'Fake Profile',
   content: 'Fake Content',
+  comment: 'Fake Comment',
   story: 'Fake Story',
 };
 

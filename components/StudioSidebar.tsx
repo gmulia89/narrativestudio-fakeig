@@ -145,23 +145,25 @@ export default function StudioSidebar({
 
   const isProfileListMode =
     studioMode === 'profiles' || studioMode === 'profile_view';
+  const isContentListMode =
+    studioMode === 'content' || studioMode === 'comment';
 
   const headerTitle = isProfileListMode
     ? 'Daftar Profile'
-    : studioMode === 'content'
+    : isContentListMode
     ? 'Daftar Konten'
     : 'Daftar Story';
 
   const headerCount = isProfileListMode
     ? `${profiles.length}`
-    : studioMode === 'content'
+    : isContentListMode
     ? `${activeProfile.contents.length}`
     : `${activeProfile.stories.length}`;
 
   const handleNewClick = () => {
     if (isProfileListMode) {
       onCreateProfile();
-    } else if (studioMode === 'content') {
+    } else if (isContentListMode) {
       const targetKind: ContentKind =
         contentFilter === 'all' ? 'feed' : contentFilter;
       onCreateContent(targetKind);
@@ -200,7 +202,7 @@ export default function StudioSidebar({
             type="button"
             onClick={handleNewClick}
             disabled={
-              (studioMode === 'content' && !canAddContent) ||
+              (isContentListMode && !canAddContent) ||
               (studioMode === 'story' && !canAddStory)
             }
             className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-45 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -210,8 +212,8 @@ export default function StudioSidebar({
           </button>
         </div>
 
-        {/* Contact Switcher (for Content & Story modes) */}
-        {(studioMode === 'content' || studioMode === 'story') && (
+        {/* Contact Switcher (for Content, Comment & Story modes) */}
+        {(isContentListMode || studioMode === 'story') && (
           <div className="flex items-center gap-2">
             <Users className="w-3.5 h-3.5 text-[#8E8E93] shrink-0" />
             <select
@@ -243,7 +245,7 @@ export default function StudioSidebar({
             placeholder={
               isProfileListMode
                 ? 'Cari profile...'
-                : studioMode === 'content'
+                : isContentListMode
                 ? 'Cari caption atau tanggal...'
                 : 'Cari judul atau musik...'
             }
@@ -262,7 +264,7 @@ export default function StudioSidebar({
         </div>
 
         {/* Content Kind Filter Pills */}
-        {studioMode === 'content' && (
+        {isContentListMode && (
           <div className="grid grid-cols-4 gap-1 bg-[#767680]/[0.12] p-[3px] rounded-[10px]">
             {(
               [
@@ -395,8 +397,8 @@ export default function StudioSidebar({
             })
           ))}
 
-        {/* CONTENT LIST */}
-        {studioMode === 'content' &&
+        {/* CONTENT LIST (shared by Fake Content & Fake Comment) */}
+        {isContentListMode &&
           (filteredContents.length === 0 ? (
             <div className="py-10 px-4 text-center space-y-2">
               <p className="text-xs text-[#8E8E93]">
@@ -505,6 +507,12 @@ export default function StudioSidebar({
                         </p>
                         <div className="text-[10px] text-[#8E8E93] tabular-nums truncate mt-0.5">
                           {item.postDateText || 'Tanpa tanggal'}
+                          {studioMode === 'comment' && (
+                            <span className="text-[#007AFF] font-semibold">
+                              {' '}
+                              · {item.comments?.length || 0} komentar
+                            </span>
+                          )}
                         </div>
                       </div>
                     </button>

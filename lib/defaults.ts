@@ -1,4 +1,7 @@
 import type {
+  CommentAuthorSource,
+  CommentItem,
+  CommentReplyItem,
   ContentAspectRatio,
   ContentItem,
   ContentKind,
@@ -299,6 +302,84 @@ export function createContentItem(
         : 'Babak baru yang tersimpan rapi di arsip cerita.',
     postDateISO: '2026-11-18',
     postDateText: '18 November 2026',
+    comments: [],
+  };
+}
+
+export const COMMENT_QUICK_EMOJIS = ['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '😂'];
+
+export function createCommentReplyItem(
+  partial?: Partial<CommentReplyItem>
+): CommentReplyItem {
+  return {
+    id:
+      partial?.id ||
+      `reply_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    source: partial?.source === 'database' ? 'database' : 'manual',
+    profileId: partial?.profileId,
+    username: partial?.username ?? '',
+    avatar: partial?.avatar ?? createSolidPlaceholderDataUrl(120, 120, '#CBD5E1'),
+    verified: Boolean(partial?.verified),
+    isAuthor: Boolean(partial?.isAuthor),
+    text: partial?.text ?? '',
+    timeAgo: partial?.timeAgo ?? '1j',
+    likesCount: partial?.likesCount ?? '0',
+    isLiked: Boolean(partial?.isLiked),
+  };
+}
+
+export function createCommentItem(partial?: Partial<CommentItem>): CommentItem {
+  return {
+    ...createCommentReplyItem({
+      ...partial,
+      id:
+        partial?.id ||
+        `comment_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    }),
+    isPinned: Boolean(partial?.isPinned),
+    replies: Array.isArray(partial?.replies) ? partial.replies : [],
+  };
+}
+
+function normalizeCommentReplyItem(
+  raw: unknown,
+  fallbackId: string
+): CommentReplyItem {
+  const obj = (raw || {}) as Record<string, unknown>;
+  const source: CommentAuthorSource =
+    obj.source === 'database' ? 'database' : 'manual';
+  return {
+    id: typeof obj.id === 'string' && obj.id ? obj.id : fallbackId,
+    source,
+    profileId:
+      typeof obj.profileId === 'string' && obj.profileId
+        ? obj.profileId
+        : undefined,
+    username: typeof obj.username === 'string' ? obj.username : '',
+    avatar: isValidImageSrc(obj.avatar)
+      ? obj.avatar
+      : createSolidPlaceholderDataUrl(120, 120, '#CBD5E1'),
+    verified: Boolean(obj.verified),
+    isAuthor: Boolean(obj.isAuthor),
+    text: typeof obj.text === 'string' ? obj.text : '',
+    timeAgo: typeof obj.timeAgo === 'string' ? obj.timeAgo : '1j',
+    likesCount: typeof obj.likesCount === 'string' ? obj.likesCount : '0',
+    isLiked: Boolean(obj.isLiked),
+  };
+}
+
+function normalizeCommentItem(raw: unknown, idx: number): CommentItem {
+  const obj = (raw || {}) as Record<string, unknown>;
+  const base = normalizeCommentReplyItem(obj, `comment_norm_${idx}`);
+  const rawReplies = Array.isArray(obj.replies) ? obj.replies : [];
+  return {
+    ...base,
+    isPinned: Boolean(obj.isPinned),
+    replies: rawReplies
+      .slice(0, 50)
+      .map((r, rIdx) =>
+        normalizeCommentReplyItem(r, `reply_norm_${idx}_${rIdx}`)
+      ),
   };
 }
 
@@ -926,6 +1007,20 @@ function normalizeContentItem(raw: unknown, idx: number): ContentItem {
     postDateISO: typeof src.postDateISO === 'string' ? src.postDateISO : '2026-11-18',
     postDateText:
       typeof src.postDateText === 'string' ? src.postDateText : '18 November 2026',
+    comments: Array.isArray(src.comments)
+      ? src.comments
+          .slice(0, 100)
+          .map((item, cIdx) => normalizeCommentItem(item, cIdx))
+      : [],
+    commentComposerProfileId:
+      typeof src.commentComposerProfileId === 'string' &&
+      src.commentComposerProfileId
+        ? src.commentComposerProfileId
+        : undefined,
+    commentComposerDraft:
+      typeof src.commentComposerDraft === 'string'
+        ? src.commentComposerDraft
+        : '',
   };
 }
 

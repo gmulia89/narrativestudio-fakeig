@@ -136,7 +136,7 @@ export async function renderPhoneViewportImage(options: {
   scrollContent?: HTMLElement | null;
   theme: ProfileTheme;
   username: string;
-  filePrefix?: 'ig_profile' | 'ig_post' | 'ig_story';
+  filePrefix?: 'ig_profile' | 'ig_post' | 'ig_story' | 'ig_comment';
   fixedHeight?: number | 'auto';
 }): Promise<RenderedImageResult> {
   const {

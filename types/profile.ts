@@ -1,4 +1,10 @@
-export type StudioMode = 'workspace' | 'profiles' | 'profile_view' | 'content' | 'story';
+export type StudioMode =
+  | 'workspace'
+  | 'profiles'
+  | 'profile_view'
+  | 'content'
+  | 'comment'
+  | 'story';
 export type InfoBackupTab = 'guide' | 'storage' | 'json';
 export type PhoneOsStyle = 'ios' | 'android' | 'none';
 export type AndroidNavStyle = 'buttons' | 'gesture';
@@ -54,6 +60,27 @@ export interface PostSlideItem {
   driveFileId?: string;
 }
 
+export type CommentAuthorSource = 'database' | 'manual';
+
+export interface CommentReplyItem {
+  id: string;
+  source: CommentAuthorSource;
+  profileId?: string;
+  username: string;
+  avatar: string;
+  verified: boolean;
+  isAuthor: boolean;
+  text: string;
+  timeAgo: string;
+  likesCount: string;
+  isLiked: boolean;
+}
+
+export interface CommentItem extends CommentReplyItem {
+  isPinned: boolean;
+  replies: CommentReplyItem[];
+}
+
 export interface ContentItem {
   id: string;
   kind: ContentKind;
@@ -77,6 +104,9 @@ export interface ContentItem {
   caption: string;
   postDateISO: string;
   postDateText: string;
+  comments?: CommentItem[];
+  commentComposerProfileId?: string;
+  commentComposerDraft?: string;
 }
 
 export interface StoryTextOverlay {

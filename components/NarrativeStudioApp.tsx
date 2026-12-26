@@ -16,6 +16,7 @@ import {
   ArrowRight,
   Images,
   Image as ImageIcon,
+  MessageCircle,
   MessageSquareText,
   UserCheck,
   Film,
@@ -97,6 +98,7 @@ import BackupManagerModal from '@/components/BackupManagerModal';
 import WorkspaceView from '@/components/WorkspaceView';
 import PhonePreview, { type PreviewEditSection } from '@/components/PhonePreview';
 import PostPreview, { type PostPreviewEditSection } from '@/components/PostPreview';
+import CommentPreview from '@/components/CommentPreview';
 import StoryPreview from '@/components/StoryPreview';
 import CropperModal, { type CropOutput } from '@/components/CropperModal';
 import RenderResultModal, {
@@ -115,11 +117,16 @@ import HighlightsEditor from '@/components/editors/HighlightsEditor';
 import ContentItemEditor, {
   type ContentEditorTab,
 } from '@/components/editors/ContentItemEditor';
+import CommentsEditor from '@/components/editors/CommentsEditor';
+import CommentBottomCard, {
+  type CommentBottomTab,
+} from '@/components/editors/CommentBottomCard';
 import StoryEditor, { type StoryEditorTab } from '@/components/editors/StoryEditor';
 import PhoneAppearanceEditor from '@/components/editors/PhoneAppearanceEditor';
 import EmbedHtmlEditor from '@/components/editors/EmbedHtmlEditor';
 
 type FakeProfileEditorTab = 'highlights' | 'appearance' | 'embed';
+type FakeCommentEditorTab = 'comments' | 'appearance';
 
 const TOP_MODULES: {
   id: StudioMode;
@@ -145,6 +152,12 @@ const TOP_MODULES: {
     label: 'Fake Content',
     shortLabel: 'Content',
     icon: LayoutGrid,
+  },
+  {
+    id: 'comment',
+    label: 'Fake Comment',
+    shortLabel: 'Comment',
+    icon: MessageCircle,
   },
   { id: 'story', label: 'Fake Story', shortLabel: 'Story', icon: Sparkles },
 ];
@@ -185,6 +198,13 @@ export default function NarrativeStudioApp() {
   const [contentEditorTab, setContentEditorTab] =
     useState<ContentEditorTab>('media');
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+
+  const [commentEditorTab, setCommentEditorTab] =
+    useState<FakeCommentEditorTab>('comments');
+  const [commentBottomTab, setCommentBottomTab] =
+    useState<CommentBottomTab>('new_comment');
+  const [expandedCommentIds, setExpandedCommentIds] = useState<string[]>([]);
+  const [focusedCommentId, setFocusedCommentId] = useState<string | null>(null);
 
   const [activeStoryId, setActiveStoryId] = useState<string>('');
   const [storyEditorTab, setStoryEditorTab] = useState<StoryEditorTab>('media');
@@ -245,6 +265,9 @@ export default function NarrativeStudioApp() {
   // Render export refs (JPG only)
   const captureAreaRef = useRef<HTMLDivElement | null>(null);
   const postCaptureAreaRef = useRef<HTMLDivElement | null>(null);
+  const commentCaptureAreaRef = useRef<HTMLDivElement | null>(null);
+  const commentScrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const commentScrollContentRef = useRef<HTMLDivElement | null>(null);
   const storyCaptureAreaRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollContentRef = useRef<HTMLDivElement | null>(null);
@@ -1676,6 +1699,29 @@ export default function NarrativeStudioApp() {
       return;
     }
 
+    if (studioMode === 'comment') {
+      const commentArea = commentCaptureAreaRef.current;
+      if (!commentArea) return;
+      setIsRendering(true);
+      try {
+        const rendered = await renderPhoneViewportImage({
+          captureArea: commentArea,
+          scrollContainer: commentScrollContainerRef.current,
+          scrollContent: commentScrollContentRef.current,
+          theme: activeProfile.profileTheme,
+          username: activeProfile.profile.username,
+          filePrefix: 'ig_comment',
+          fixedHeight: 790,
+        });
+        setRenderResult(rendered);
+      } catch (err) {
+        console.error('Render komentar gagal:', err);
+      } finally {
+        setIsRendering(false);
+      }
+      return;
+    }
+
     const captureArea = captureAreaRef.current;
     const scrollContainer = scrollContainerRef.current;
     const scrollContent = scrollContentRef.current;
@@ -2377,10 +2423,11 @@ export default function NarrativeStudioApp() {
   const canExportImage =
     studioMode === 'profile_view' ||
     (studioMode === 'content' && Boolean(activeContent)) ||
+    (studioMode === 'comment' && Boolean(activeContent)) ||
     (studioMode === 'story' && Boolean(activeStory));
 
   const mobileListLabel =
-    studioMode === 'content'
+    studioMode === 'content' || studioMode === 'comment'
       ? 'Konten'
       : studioMode === 'story'
       ? 'Story'
@@ -2425,8 +2472,19 @@ export default function NarrativeStudioApp() {
                     if (mod.id === 'workspace') {
                       setSelectedWorkspaceId(activeProject.id);
                     }
-                    if (mod.id === 'content' && !activeContentId && activeProfile.contents[0]) {
+                    if (
+                      (mod.id === 'content' || mod.id === 'comment') &&
+                      !activeContentId &&
+                      activeProfile.contents[0]
+                    ) {
                       setActiveContentId(activeProfile.contents[0].id);
+                    }
+                    if (mod.id === 'comment') {
+                      setExpandedCommentIds([]);
+                      setFocusedCommentId(null);
+                      if (commentScrollContainerRef.current) {
+                        commentScrollContainerRef.current.scrollTop = 0;
+                      }
                     }
                     if (mod.id === 'story' && !activeStoryId && activeProfile.stories[0]) {
                       setActiveStoryId(activeProfile.stories[0].id);
@@ -2470,10 +2528,10 @@ export default function NarrativeStudioApp() {
           </div>
         </div>
 
-        {/* Mobile 5-Module Strip */}
+        {/* Mobile 6-Module Strip */}
         <div className="md:hidden px-2.5 pb-2">
           <div
-            className="grid grid-cols-5 bg-[#767680]/[0.12] p-[3px] rounded-[11px] gap-0.5"
+            className="grid grid-cols-6 bg-[#767680]/[0.12] p-[3px] rounded-[11px] gap-0.5"
             role="tablist"
             aria-label="Menu Utama Mobile"
           >
@@ -2490,6 +2548,20 @@ export default function NarrativeStudioApp() {
                     setStudioMode(mod.id);
                     if (mod.id === 'workspace') {
                       setSelectedWorkspaceId(activeProject.id);
+                    }
+                    if (
+                      (mod.id === 'content' || mod.id === 'comment') &&
+                      !activeContentId &&
+                      activeProfile.contents[0]
+                    ) {
+                      setActiveContentId(activeProfile.contents[0].id);
+                    }
+                    if (mod.id === 'comment') {
+                      setExpandedCommentIds([]);
+                      setFocusedCommentId(null);
+                      if (commentScrollContainerRef.current) {
+                        commentScrollContainerRef.current.scrollTop = 0;
+                      }
                     }
                     setMobileView('edit');
                   }}
@@ -2585,6 +2657,11 @@ export default function NarrativeStudioApp() {
             onSelectContent={(id) => {
               setActiveContentId(id);
               setActiveSlideIndex(0);
+              setExpandedCommentIds([]);
+              setFocusedCommentId(null);
+              if (commentScrollContainerRef.current) {
+                commentScrollContainerRef.current.scrollTop = 0;
+              }
             }}
             onCreateContent={handleCreateContent}
             onDuplicateContent={handleDuplicateContent}
@@ -2598,12 +2675,13 @@ export default function NarrativeStudioApp() {
           />
         </div>
 
-        {/* COLUMN 2: ACTIVE EDITOR CARD */}
-        <section
-          className={`bg-white rounded-[24px] border border-black/[0.06] shadow-[0_1px_4px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col min-w-0 ${
-            mobileView === 'edit' ? 'block' : 'hidden lg:flex'
+        {/* COLUMN 2: ACTIVE EDITOR CARD(S) */}
+        <div
+          className={`min-w-0 flex-col gap-5 ${
+            mobileView === 'edit' ? 'flex' : 'hidden lg:flex'
           }`}
         >
+        <section className="bg-white rounded-[24px] border border-black/[0.06] shadow-[0_1px_4px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col min-w-0">
           {/* Module-specific Editor Header for Fake Profile */}
           {studioMode === 'profile_view' && (
             <div
@@ -2703,6 +2781,54 @@ export default function NarrativeStudioApp() {
             </div>
           )}
 
+          {/* Module-specific Editor Header for Fake Comment (2 tabs only, no Embed HTML) */}
+          {studioMode === 'comment' && activeContent && (
+            <div
+              className="grid grid-cols-2 border-b border-black/[0.06] bg-[#F2F2F7]/55"
+              role="tablist"
+              aria-label="Tab Editor Komentar"
+            >
+              {(
+                [
+                  {
+                    id: 'comments',
+                    label: 'Daftar Komentar & Balasan',
+                    icon: MessageCircle,
+                  },
+                  { id: 'appearance', label: 'Tampilan & OS', icon: Palette },
+                ] as {
+                  id: FakeCommentEditorTab;
+                  label: string;
+                  icon: React.ComponentType<{ className?: string }>;
+                }[]
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = commentEditorTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setCommentEditorTab(tab.id)}
+                    className={`min-h-[48px] px-2 sm:px-3 py-2 text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5 border-b-2 cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-white text-[#1C1C1E] border-[#007AFF]'
+                        : 'text-[#8E8E93] border-transparent hover:text-[#1C1C1E] hover:bg-white/60'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                      }`}
+                    />
+                    <span className="truncate">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Module-specific Editor Header for Fake Story (unified flush underline bar) */}
           {studioMode === 'story' && activeStory && (
             <div
@@ -2758,6 +2884,8 @@ export default function NarrativeStudioApp() {
                     ? profileViewTab
                     : studioMode === 'content'
                     ? contentEditorTab
+                    : studioMode === 'comment'
+                    ? commentEditorTab
                     : studioMode === 'story'
                     ? storyEditorTab
                     : ''
@@ -3245,7 +3373,65 @@ export default function NarrativeStudioApp() {
                     </div>
                   ))}
 
-                {/* MODULE 4: FAKE STORY (Multi-Project 9:16 Editor) */}
+                {/* MODULE 4: FAKE COMMENT (Sheet Editor connected to Fake Content) */}
+                {studioMode === 'comment' &&
+                  (activeContent ? (
+                    commentEditorTab === 'comments' ? (
+                      <CommentsEditor
+                        activeProfile={activeProfile}
+                        allProfiles={workspace.profiles}
+                        content={activeContent}
+                        expandedCommentIds={expandedCommentIds}
+                        focusedCommentId={focusedCommentId}
+                        onFocusComment={setFocusedCommentId}
+                        onToggleExpandRepliesInPreview={(commentId) =>
+                          setExpandedCommentIds((prev) =>
+                            prev.includes(commentId)
+                              ? prev.filter((id) => id !== commentId)
+                              : [...prev, commentId]
+                          )
+                        }
+                        onUpdateComments={(nextComments) =>
+                          handleUpdateContentItem(activeContent.id, {
+                            comments: nextComments,
+                          })
+                        }
+                      />
+                    ) : (
+                      <PhoneAppearanceEditor
+                        profileState={activeProfile}
+                        onUpdateFont={(fontClass) =>
+                          updateActiveProfile((p) => ({ ...p, fontClass }))
+                        }
+                        onUpdateTheme={(profileTheme) =>
+                          updateActiveProfile((p) => ({ ...p, profileTheme }))
+                        }
+                        onUpdatePhone={(patch) =>
+                          updateActiveProfile((p) => ({
+                            ...p,
+                            phone: { ...p.phone, ...patch },
+                          }))
+                        }
+                      />
+                    )
+                  ) : (
+                    <div className="py-16 px-6 text-center space-y-3">
+                      <MessageCircle className="w-10 h-10 text-[#C7C7CC] mx-auto" />
+                      <h3 className="text-sm font-semibold text-[#1C1C1E]">
+                        Belum ada konten untuk diberi komentar
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => handleCreateContent('feed')}
+                        className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Tambah Feed Pertama</span>
+                      </button>
+                    </div>
+                  ))}
+
+                {/* MODULE 5: FAKE STORY (Multi-Project 9:16 Editor) */}
                 {studioMode === 'story' &&
                   (activeStory ? (
                     <StoryEditor
@@ -3314,6 +3500,26 @@ export default function NarrativeStudioApp() {
           </div>
         </section>
 
+        {/* SEPARATE BOTTOM CARD FOR FAKE COMMENT (Input Komentar / Bar Komentar Bawah) */}
+        {studioMode === 'comment' && activeContent && (
+          <CommentBottomCard
+            activeProfile={activeProfile}
+            allProfiles={workspace.profiles}
+            content={activeContent}
+            activeTab={commentBottomTab}
+            onChangeTab={setCommentBottomTab}
+            onUpdateComments={(nextComments) =>
+              handleUpdateContentItem(activeContent.id, {
+                comments: nextComments,
+              })
+            }
+            onUpdateComposer={(patch) =>
+              handleUpdateContentItem(activeContent.id, patch)
+            }
+          />
+        )}
+        </div>
+
         {/* COLUMN 3: STICKY LIVE PREVIEW (Always mounted off-screen on mobile so PNG/JPG export always works) */}
         <aside
           className={`lg:sticky lg:top-[116px] ${
@@ -3363,6 +3569,61 @@ export default function NarrativeStudioApp() {
             ) : (
               <div className="bg-white rounded-[26px] border border-black/[0.06] p-8 text-center text-xs text-[#8E8E93]">
                 Tambahkan konten untuk melihat pratinjau langsung.
+              </div>
+            ))}
+
+          {studioMode === 'comment' &&
+            (activeContent ? (
+              <CommentPreview
+                profileState={activeProfile}
+                allProfiles={workspace.profiles}
+                content={activeContent}
+                expandedCommentIds={expandedCommentIds}
+                focusedCommentId={focusedCommentId}
+                captureAreaRef={commentCaptureAreaRef}
+                scrollContainerRef={commentScrollContainerRef}
+                scrollContentRef={commentScrollContentRef}
+                onToggleExpandReplies={(commentId) =>
+                  setExpandedCommentIds((prev) =>
+                    prev.includes(commentId)
+                      ? prev.filter((id) => id !== commentId)
+                      : [...prev, commentId]
+                  )
+                }
+                onToggleCommentLike={(commentId) =>
+                  handleUpdateContentItem(activeContent.id, {
+                    comments: (activeContent.comments || []).map((c) =>
+                      c.id === commentId ? { ...c, isLiked: !c.isLiked } : c
+                    ),
+                  })
+                }
+                onToggleReplyLike={(commentId, replyId) =>
+                  handleUpdateContentItem(activeContent.id, {
+                    comments: (activeContent.comments || []).map((c) =>
+                      c.id === commentId
+                        ? {
+                            ...c,
+                            replies: (c.replies || []).map((r) =>
+                              r.id === replyId ? { ...r, isLiked: !r.isLiked } : r
+                            ),
+                          }
+                        : c
+                    ),
+                  })
+                }
+                onSelectComment={(commentId) => {
+                  setFocusedCommentId(commentId);
+                  setCommentEditorTab('comments');
+                  setMobileView('edit');
+                }}
+                onClickComposerBar={() => {
+                  setCommentBottomTab('composer_bar');
+                  setMobileView('edit');
+                }}
+              />
+            ) : (
+              <div className="bg-white rounded-[26px] border border-black/[0.06] p-8 text-center text-xs text-[#8E8E93]">
+                Tambahkan konten untuk melihat pratinjau komentar.
               </div>
             ))}
 
