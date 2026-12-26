@@ -80,6 +80,7 @@ import {
   saveWorkspaceBackupToDrive,
   signInWithGoogleDrive,
   signOutGoogle,
+  uploadRenderedJpgToDrive,
   uploadWebpAssetToDrive,
 } from '@/lib/firebase-drive';
 import {
@@ -98,7 +99,9 @@ import PhonePreview, { type PreviewEditSection } from '@/components/PhonePreview
 import PostPreview, { type PostPreviewEditSection } from '@/components/PostPreview';
 import StoryPreview from '@/components/StoryPreview';
 import CropperModal, { type CropOutput } from '@/components/CropperModal';
-import RenderResultModal from '@/components/RenderResultModal';
+import RenderResultModal, {
+  type RenderDriveSaveState,
+} from '@/components/RenderResultModal';
 import EmbedPreviewModal from '@/components/EmbedPreviewModal';
 import ConfirmModal from '@/components/ConfirmModal';
 import MobileBottomBar from '@/components/MobileBottomBar';
@@ -247,6 +250,11 @@ export default function NarrativeStudioApp() {
   const scrollContentRef = useRef<HTMLDivElement | null>(null);
   const [isRendering, setIsRendering] = useState(false);
   const [renderResult, setRenderResult] = useState<RenderedImageResult | null>(null);
+  const [renderDriveSaveState, setRenderDriveSaveState] =
+    useState<RenderDriveSaveState>('idle');
+  const [renderDriveSaveMessage, setRenderDriveSaveMessage] = useState<string | null>(
+    null
+  );
 
   // Embed live preview modal
   const [embedPreviewHtml, setEmbedPreviewHtml] = useState<string | null>(null);
@@ -1621,8 +1629,11 @@ export default function NarrativeStudioApp() {
     img.src = dataUrl;
   };
 
-  // Export JPG Only
+  // Export JPG Only (opens choice modal without auto-downloading)
   const handleExportJpg = async () => {
+    setRenderDriveSaveState('idle');
+    setRenderDriveSaveMessage(null);
+
     if (studioMode === 'story') {
       const storyEl = storyCaptureAreaRef.current;
       if (!storyEl) return;
@@ -1636,12 +1647,6 @@ export default function NarrativeStudioApp() {
           fixedHeight: 'auto',
         });
         setRenderResult(rendered);
-        const link = document.createElement('a');
-        link.download = rendered.fileName;
-        link.href = rendered.dataUrl;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
       } catch (err) {
         console.error('Render story gagal:', err);
       } finally {
@@ -1663,12 +1668,6 @@ export default function NarrativeStudioApp() {
           fixedHeight: 'auto',
         });
         setRenderResult(rendered);
-        const link = document.createElement('a');
-        link.download = rendered.fileName;
-        link.href = rendered.dataUrl;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
       } catch (err) {
         console.error('Render konten gagal:', err);
       } finally {
@@ -1694,16 +1693,46 @@ export default function NarrativeStudioApp() {
         fixedHeight: 790,
       });
       setRenderResult(rendered);
-      const link = document.createElement('a');
-      link.download = rendered.fileName;
-      link.href = rendered.dataUrl;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
     } catch (err) {
       console.error('Render gagal:', err);
     } finally {
       setIsRendering(false);
+    }
+  };
+
+  const handleSaveRenderedJpgToDrive = async () => {
+    if (!renderResult) return;
+    const token = getCachedDriveToken();
+    if (!token) {
+      setHasDriveToken(false);
+      setRenderDriveSaveState('error');
+      setRenderDriveSaveMessage('Sesi Google Drive berakhir. Silakan login ulang.');
+      return;
+    }
+
+    setRenderDriveSaveState('saving');
+    setRenderDriveSaveMessage(null);
+    try {
+      const blob = dataUrlToBlob(renderResult.dataUrl);
+      const saved = await uploadRenderedJpgToDrive(
+        token,
+        blob,
+        renderResult.fileName
+      );
+      setRenderDriveSaveState('saved');
+      setRenderDriveSaveMessage(`Tersimpan di Drive / ${saved.folderName}`);
+    } catch (err) {
+      if (err instanceof DriveAuthError) {
+        clearPendingAutosync();
+        setHasDriveToken(false);
+        setCloudSyncState('needs_relogin');
+      }
+      setRenderDriveSaveState('error');
+      setRenderDriveSaveMessage(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan JPG ke Google Drive.'
+      );
     }
   };
 
@@ -3444,7 +3473,17 @@ export default function NarrativeStudioApp() {
       {/* Rendered JPG Modal */}
       <RenderResultModal
         result={renderResult}
-        onClose={() => setRenderResult(null)}
+        isGoogleConnected={isGoogleConnected}
+        isSigningIn={isSigningIn}
+        driveSaveState={renderDriveSaveState}
+        driveSaveMessage={renderDriveSaveMessage}
+        onClose={() => {
+          setRenderResult(null);
+          setRenderDriveSaveState('idle');
+          setRenderDriveSaveMessage(null);
+        }}
+        onSaveToDrive={() => void handleSaveRenderedJpgToDrive()}
+        onSignInGoogle={() => void handleGoogleSignIn()}
       />
 
       {/* Live Standalone Embed Preview Modal */}

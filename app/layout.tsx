@@ -34,7 +34,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://fonts.gstatic.com"
           crossOrigin="anonymous"
         />
-        <link rel="stylesheet" href={GOOGLE_FONTS_HREF} />
+        <link
+          rel="stylesheet"
+          href={GOOGLE_FONTS_HREF}
+          crossOrigin="anonymous"
+        />
       </head>
       <body
         suppressHydrationWarning

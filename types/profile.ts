@@ -219,7 +219,7 @@ export type DriveAssetCategory =
   | 'Tagged'
   | 'Stories';
 
-export type DriveFolderName = DriveAssetCategory | 'Backups';
+export type DriveFolderName = DriveAssetCategory | 'Backups' | 'Hasil Render JPG';
 
 export interface DriveBackupFile {
   id: string;

@@ -20,6 +20,7 @@ import { blobToDataUrl } from './webp';
 
 export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 export const APP_FOLDER_NAME = 'Narrative Studio — Fake IG';
+export const RENDER_OUTPUT_FOLDER_NAME: DriveFolderName = 'Hasil Render JPG';
 export const AUTOSYNC_FILENAME = 'narrative_studio_autosync.json';
 
 export class DriveAuthError extends Error {
@@ -308,6 +309,57 @@ export async function uploadWebpAssetToDrive(
     mimeType: uploaded.mimeType || 'image/webp',
     sizeBytes: Number(uploaded.size) || blob.size,
     category,
+  };
+}
+
+export async function uploadRenderedJpgToDrive(
+  token: string,
+  blob: Blob,
+  filename: string
+): Promise<{ fileId: string; name: string; folderName: string }> {
+  const targetFolderId = await ensureDriveSubfolder(token, RENDER_OUTPUT_FOLDER_NAME);
+  const safeName = filename.toLowerCase().endsWith('.jpg') ||
+    filename.toLowerCase().endsWith('.jpeg')
+    ? filename
+    : `${filename}.jpg`;
+
+  const metadata = {
+    name: safeName,
+    mimeType: 'image/jpeg',
+    parents: [targetFolderId],
+  };
+
+  const form = new FormData();
+  form.append(
+    'metadata',
+    new Blob([JSON.stringify(metadata)], { type: 'application/json' })
+  );
+  form.append('file', blob, safeName);
+
+  const res = await fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name',
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    }
+  );
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      cachedAccessToken = null;
+      clearMemoryCaches();
+      throw new DriveAuthError();
+    }
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Gagal menyimpan JPG ke Google Drive (${res.status}): ${errText}`);
+  }
+
+  const uploaded = (await res.json()) as { id: string; name: string };
+  return {
+    fileId: uploaded.id,
+    name: uploaded.name || safeName,
+    folderName: RENDER_OUTPUT_FOLDER_NAME,
   };
 }
 
@@ -668,7 +720,11 @@ export async function reorganizeDriveFolders(
   folderIdCache.set('__ROOT__', primaryRootId);
 
   // 2. Ensure all canonical subfolders exist & merge duplicates of canonical subfolders
-  const canonicalFolders: DriveFolderName[] = ['Backups', ...DRIVE_ASSET_CATEGORIES];
+  const canonicalFolders: DriveFolderName[] = [
+    'Backups',
+    RENDER_OUTPUT_FOLDER_NAME,
+    ...DRIVE_ASSET_CATEGORIES,
+  ];
   const canonicalIds = new Map<DriveFolderName, string>();
 
   for (const name of canonicalFolders) {
