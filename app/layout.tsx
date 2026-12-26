@@ -4,10 +4,15 @@ import './globals.css';
 const GOOGLE_FONTS_HREF =
   'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Montserrat:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Playfair+Display:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap';
 
+const APP_BASE_URL =
+  process.env.NEXT_PUBLIC_APP_URL || 'https://narrastudio-fakeig.vercel.app';
+
 export const metadata: Metadata = {
+  metadataBase: new URL(APP_BASE_URL),
   title: 'Narrative Studio — Fake IG',
   description: '',
   openGraph: {
+    url: APP_BASE_URL,
     title: 'Narrative Studio — Fake IG',
     description: '',
     type: 'website',

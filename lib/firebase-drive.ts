@@ -60,10 +60,25 @@ export function mapCropTargetToDriveCategory(
   }
 }
 
+const VERCEL_AUTH_DOMAIN = 'narrastudio-fakeig.vercel.app';
+
 let firebaseApp: FirebaseApp | null = null;
 function getFirebaseApp(): FirebaseApp {
   if (firebaseApp) return firebaseApp;
-  firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+  const resolvedAuthDomain =
+    process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
+    (typeof window !== 'undefined' &&
+    window.location.hostname === VERCEL_AUTH_DOMAIN
+      ? VERCEL_AUTH_DOMAIN
+      : firebaseConfig.authDomain);
+
+  firebaseApp =
+    getApps().length > 0
+      ? getApp()
+      : initializeApp({
+          ...firebaseConfig,
+          authDomain: resolvedAuthDomain,
+        });
   return firebaseApp;
 }
 
