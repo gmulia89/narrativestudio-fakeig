@@ -48,15 +48,40 @@ function getWorkspaceCounts(proj: ProjectWorkspace) {
       (p.highlightsConfig?.items?.length || 0) > 0 ||
       Boolean(p.profile?.bio?.trim())
   ).length;
-  const contentsCount = proj.profiles.reduce(
-    (sum, p) => sum + (p.contents?.length || 0),
-    0
-  );
+  let feedsCount = 0;
+  let reelsCount = 0;
+  let taggedCount = 0;
+  let topCommentsCount = 0;
+  let repliesCount = 0;
+  for (const p of proj.profiles) {
+    for (const c of p.contents || []) {
+      if (c.kind === 'reel') reelsCount += 1;
+      else if (c.kind === 'tagged') taggedCount += 1;
+      else feedsCount += 1;
+      for (const cm of c.comments || []) {
+        topCommentsCount += 1;
+        repliesCount += cm.replies?.length || 0;
+      }
+    }
+  }
+  const contentsCount = feedsCount + reelsCount + taggedCount;
+  const commentsCount = topCommentsCount + repliesCount;
   const storiesCount = proj.profiles.reduce(
     (sum, p) => sum + (p.stories?.length || 0),
     0
   );
-  return { profilesCount, fakeProfilesCount, contentsCount, storiesCount };
+  return {
+    profilesCount,
+    fakeProfilesCount,
+    contentsCount,
+    feedsCount,
+    reelsCount,
+    taggedCount,
+    commentsCount,
+    topCommentsCount,
+    repliesCount,
+    storiesCount,
+  };
 }
 
 function formatWorkspaceDate(iso: string): string {
@@ -130,6 +155,23 @@ export default function WorkspaceView({
     () => (selectedProject ? getWorkspaceCounts(selectedProject) : null),
     [selectedProject]
   );
+
+  const totalCounts = useMemo(() => {
+    let contentsCount = 0;
+    let feedsCount = 0;
+    let reelsCount = 0;
+    let taggedCount = 0;
+    let commentsCount = 0;
+    for (const proj of projects) {
+      const c = getWorkspaceCounts(proj);
+      contentsCount += c.contentsCount;
+      feedsCount += c.feedsCount;
+      reelsCount += c.reelsCount;
+      taggedCount += c.taggedCount;
+      commentsCount += c.commentsCount;
+    }
+    return { contentsCount, feedsCount, reelsCount, taggedCount, commentsCount };
+  }, [projects]);
 
   const selectedAccent = selectedProject?.accentColor || '#007AFF';
   const selectedAccentLabel =
@@ -261,6 +303,9 @@ export default function WorkspaceView({
                   {projects.length}
                 </span>
               </h2>
+              <p className="text-[11.5px] text-[#636366] tabular-nums mt-0.5 truncate">
+                {totalCounts.contentsCount} Fake Content · {totalCounts.commentsCount} Fake Comment
+              </p>
             </div>
             <button
               type="button"
@@ -341,7 +386,7 @@ export default function WorkspaceView({
           )}
 
           {/* Scrollable List */}
-          <div className="max-h-[420px] lg:max-h-[calc(100vh-310px)] overflow-y-auto divide-y divide-black/[0.05]">
+          <div className="max-h-[420px] lg:max-h-[calc(100vh-328px)] overflow-y-auto divide-y divide-black/[0.05]">
             {filteredProjects.length === 0 ? (
               <div className="px-4 py-10 text-center space-y-2">
                 <FolderOpen className="w-7 h-7 text-[#C7C7CC] mx-auto" />
@@ -428,7 +473,8 @@ export default function WorkspaceView({
                               {proj.name}
                             </div>
                             <div className="mt-0.5 text-xs text-[#636366] tabular-nums truncate">
-                              {counts.profilesCount} profile · {counts.contentsCount} konten
+                              {counts.profilesCount} profile · {counts.contentsCount} konten ·{' '}
+                              {counts.commentsCount} komentar
                               {isActive && (
                                 <>
                                   {' · '}
@@ -437,6 +483,10 @@ export default function WorkspaceView({
                                   </span>
                                 </>
                               )}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-[#8E8E93] tabular-nums truncate">
+                              {counts.feedsCount} feed · {counts.reelsCount} reels ·{' '}
+                              {counts.taggedCount} tagged
                             </div>
                           </div>
                         </div>
@@ -525,8 +575,8 @@ export default function WorkspaceView({
             </div>
 
             {/* Summary Counts Row (flat hairline dividers, tabular-nums) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 border-y border-black/[0.06] bg-[#F2F2F7]/40">
-              <div className="px-5 py-3.5 border-b sm:border-b-0 border-r border-black/[0.06]">
+            <div className="grid grid-cols-2 md:grid-cols-5 border-y border-black/[0.06] bg-[#F2F2F7]/40">
+              <div className="px-4 py-3.5 border-b md:border-b-0 border-r border-black/[0.06]">
                 <div className="text-[11px] font-medium text-[#636366]">
                   Profile
                 </div>
@@ -537,7 +587,7 @@ export default function WorkspaceView({
                   identitas akun
                 </div>
               </div>
-              <div className="px-5 py-3.5 border-b sm:border-b-0 sm:border-r border-black/[0.06]">
+              <div className="px-4 py-3.5 border-b md:border-b-0 md:border-r border-black/[0.06]">
                 <div className="text-[11px] font-medium text-[#636366]">
                   Fake Profile
                 </div>
@@ -548,18 +598,30 @@ export default function WorkspaceView({
                   terisi bio/highlight
                 </div>
               </div>
-              <div className="px-5 py-3.5 border-r border-black/[0.06]">
+              <div className="px-4 py-3.5 border-b md:border-b-0 border-r border-black/[0.06]">
                 <div className="text-[11px] font-medium text-[#636366]">
                   Fake Content
                 </div>
                 <div className="mt-1 text-2xl font-semibold text-[#1C1C1E] tabular-nums leading-none">
                   {selectedCounts.contentsCount}
                 </div>
-                <div className="mt-1 text-[11px] text-[#8E8E93]">
-                  feed · reels · tagged
+                <div className="mt-1 text-[11px] text-[#8E8E93] tabular-nums">
+                  {selectedCounts.feedsCount} feed · {selectedCounts.reelsCount} reels ·{' '}
+                  {selectedCounts.taggedCount} tagged
                 </div>
               </div>
-              <div className="px-5 py-3.5">
+              <div className="px-4 py-3.5 border-b md:border-b-0 md:border-r border-black/[0.06]">
+                <div className="text-[11px] font-medium text-[#636366]">
+                  Fake Comment
+                </div>
+                <div className="mt-1 text-2xl font-semibold text-[#1C1C1E] tabular-nums leading-none">
+                  {selectedCounts.commentsCount}
+                </div>
+                <div className="mt-1 text-[11px] text-[#8E8E93] tabular-nums">
+                  {selectedCounts.topCommentsCount} utama · {selectedCounts.repliesCount} balasan
+                </div>
+              </div>
+              <div className="col-span-2 md:col-span-1 px-4 py-3.5">
                 <div className="text-[11px] font-medium text-[#636366]">
                   Fake Story
                 </div>
